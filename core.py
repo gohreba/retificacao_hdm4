@@ -41,15 +41,44 @@ def xlsx_read(data):
     d[c.attrib['r']]=v
    result[norm(sheet.attrib['name'])]=d
   return result
-def load_project(data,code):
- p=PROJECTS[code]
+def cleanpath(s):
+ return str(s).replace('\\','/')
+def label(s):
+ return re.sub(r'#U([0-9a-fA-F]{4})',lambda m:chr(int(m[1],16)),cleanpath(s))
+def searchkey(s):
+ return re.sub(r'[^a-z0-9]+','',norm(s))
+def inventory(data):
  with ZipFile(BytesIO(data)) as z:
-  names=z.namelist(); exports=[n for n in names if '/exports/' in norm(n) and norm(n).endswith('.mdb') and norm(code) in norm(n)]
-  variants=[n for n in exports if p['variant'] in norm(n) and 'restaura' in norm(n)]
-  networks=[n for n in exports if norm(n.split('/')[-1]).startswith(norm(code))]
-  books=[n for n in names if n.lower().endswith('.xlsx') and 'dados de projeto hdm' in norm(n) and norm(code) in norm(n) and ' - v2' not in norm(n)]
-  if any(len(a)!=1 for a in (variants,networks,books)): raise ValueError(f'Arquivos não identificados de forma única: projeto={variants}, rede={networks}, planilha={books}')
-  workbook=xlsx_read(z.read(books[0])); b=workbook['orcamento']; t=workbook['taxas de crescimento e vmd']; geom=workbook['caracteristicas das rodovias']
+  names=[n for n in z.namelist() if not z.getinfo(n).is_dir() and not cleanpath(n).endswith('/')]
+ return {'mdb':[n for n in names if norm(n).endswith('.mdb')], 'xlsx':[n for n in names if norm(n).endswith('.xlsx')], 'workspace':[n for n in names if norm(cleanpath(n).split('/')[-1]) in ('objects.dat','objects.idx')], 'names':names}
+def identify(data,code):
+ p=PROJECTS[code]; inv=inventory(data); key=searchkey(code)
+ target='pomerode' if code=='SC-110' else 'aguasdechapeco'
+ def stem(n): return searchkey(cleanpath(n).split('/')[-1].rsplit('.',1)[0])
+ def relevant(n): return key in stem(n) and target in stem(n)
+ mdb=[n for n in inv['mdb'] if relevant(n)]
+ variants=[n for n in mdb if searchkey(p['variant']) in stem(n) and (stem(n).startswith('restaura') or 'projeto' in stem(n))]
+ networks=[n for n in mdb if stem(n).startswith(key) and searchkey(p['variant']) not in stem(n)]
+ books=[n for n in inv['xlsx'] if relevant(n) and 'dadosdeprojetohdm' in stem(n) and not stem(n).endswith('v2')]
+ return {'project':variants,'network':networks,'workbook':books}
+def load_project(data,code,selection=None,uploads=None):
+ p=PROJECTS[code]; uploads=uploads or {}
+ with ZipFile(BytesIO(data)) as z:
+  candidates=identify(data,code)
+  roles=('project','network','workbook'); selected={}; blobs={}
+  for role in roles:
+   if role in uploads:
+    selected[role],blobs[role]=uploads[role]; continue
+   choice=(selection or {}).get(role)
+   if choice is None and len(candidates[role])==1: choice=candidates[role][0]
+   if choice is None: raise ValueError(f'Arquivo {role} ausente ou ambíguo. Selecione ou carregue manualmente.')
+   selected[role]=choice; blobs[role]=z.read(choice)
+  if sha(blobs['project'])==sha(blobs['network']): raise ValueError('Projeto e rede devem ser arquivos MDB distintos.')
+  for role in ('project','network'):
+   if blobs[role][4:19] not in (b'Standard Jet DB', b'Standard ACE DB'): raise ValueError(f'{role}: arquivo não parece ser um banco Access MDB válido.')
+   if not norm(selected[role]).endswith('.mdb'): raise ValueError(f'{role}: extensão esperada .mdb.')
+  variants=[selected['project']]; networks=[selected['network']]; books=[selected['workbook']]
+  workbook=xlsx_read(blobs['workbook']); b=workbook['orcamento']; t=workbook['taxas de crescimento e vmd']; geom=workbook['caracteristicas das rodovias']
   length=(b if code=='SC-110' else geom)[p['lengthcell']]
   budget=[{'celula':f'C{r}','grupo':b[f'B{r}'],'original':b[f'C{r}'],'fator':b[f'E{r}']} for r in range(6,p['endrow']+1)]
   sup=p['suprow']; rates={k:t[f'C{r}'] for k,r in zip(['VL','ON','VC1','VC2'],range(5,9))}; traffic=[]
@@ -58,7 +87,7 @@ def load_project(data,code):
    if not isinstance(sec,str) or not sec.startswith('S') or 'SC-' not in sec: continue
    for k,c in zip(rates,'EFGH'):
     traffic.append({'secao':sec,'classe':k,'ano_base_planilha':int(t[f'D{r}']),'vmd_base':t[f'{c}{r}'],'ano_variacao_original':int(t[f'D{r+1}']),'normal_original':t[f'{c}{r+1}'],'atraido_original':t[f'{c}{r+2}'],'taxa':rates[k]})
-  return {'project':p['name'],'project_mdb':variants[0],'network_mdb':networks[0],'workbook':books[0],'hashes':{n:sha(z.read(n)) for n in [variants[0],networks[0],books[0]]},'length':length,'budget':budget,'supervision_original':b[f'C{sup}'],'supervision_factor':b[f'E{sup}'],'supervision_cell':f'C{sup}','traffic':traffic}
+  return {'project':p['name'],'project_mdb':variants[0],'network_mdb':networks[0],'workbook':books[0],'hashes':{role:sha(blobs[role]) for role in roles},'length':length,'budget':budget,'supervision_original':b[f'C{sup}'],'supervision_factor':b[f'E{sup}'],'supervision_cell':f'C{sup}','traffic':traffic}
 def canonical(s): return norm(s).replace('canteiro de obras','canteiro de obra')
 def reconcile(project,measurement):
  orig={canonical(r['grupo']):r for r in project['budget']}; out=[]
