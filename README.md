@@ -1,18 +1,29 @@
-# HDM-4 | Retificação de Estudos — v1.1.0
+# HDM-4 | Retificação de Estudos — v1.2.0
 Piloto BNDES 1: SC-110 VARIAÇÃO VMD e SC-283 SEM RECAPE. Aplicativo independente do programa Gestão HDM-4.
 
 ## Instalação
-Substituir app.py, core.py, requirements.txt e README.md; adicionar budget.py ao repositório existente de retificação. Entrypoint app.py. `pip install -r requirements.txt`; `streamlit run app.py`.
+Substituir app.py, core.py, requirements.txt e README.md; adicionar budget.py e traffic.py ao repositório existente de retificação. Entrypoint app.py. `pip install -r requirements.txt`; `streamlit run app.py`.
 
-## Procedimento
+## Procedimento — abas 01 a 06
 1. Selecionar projeto na barra lateral. Carregar ZIP e medição SICOP correspondente. Se necessário, anexar projeto MDB, rede MDB e planilha original individualmente. Não usar RunData.mdb. Quadro Lógico é opcional e somente referência de saída.
 2. Conferir abas 01–05. Informar o ano original do Improvement consultando o HDM-4. A prévia de tráfego Base permanece vegetativa, inclusive em 2027; Projeto tem duas hipóteses ainda não aprovadas. Não altera MDB.
 3. Aba 06: conferir extensão, abrangência, referência monetária, grupos e fatores. Para Pomerode é criada linha 15 Serviços Diversos, fator 1,00 sujeito a confirmação; total passa à linha 16, antes da supervisão. Para Águas de Chapecó são preservados 13,53 km (SICOP 19,98 km), exigindo confirmação de aplicabilidade do valor. A medição 022 não tem marca de final e é preliminar.
 4. Escolher supervisão original provisória ou informar valor acumulado medido e fonte. Mantêm-se os fatores de referência originais, inclusive 245,977/247,326 para supervisão SC-283; custo econômico 80%. Não somar reajuste automaticamente.
 5. Confirmar quatro itens. Baixar pacote ZIP (Excel, JSON de auditoria e CSV) ou somente Excel. Nome PRELIMINAR se supervisão original ou medição de obra sem indicação de final. Mesmo outros resultados são para conferência, não aprovação do fiscal.
-6. Abrir no Excel para recálculo, conferir totais e salvar cópia. Não usar a saída como nova entrada. Tráfego, cronograma, demais abas, MDBs e Quadros Lógicos não são retificados nesta versão.
+6. Abrir no Excel para recálculo, conferir totais e salvar cópia. Não usar a saída como nova entrada. A aba 06 modifica apenas o orçamento; prossiga na aba 07 para o tráfego. Cronograma, MDBs e Quadros Lógicos ainda não são retificados.
 
 ## Implementação / limites
 Leitura de valores cacheados da planilha original e revisão direcionada do XML OOXML da aba Orçamento. Preserva estilos, fórmulas compartilhadas originais, demais partes e abas; em SC-110 ajusta fórmulas dos totais e referências à linha 16, usa linha vazia existente. Remove cadeia de cálculo e habilita recálculo integral pelo Excel. Atualiza caches do orçamento para conferência imediata. Alterações de layout desconhecidas são rejeitadas. Não é editor universal de Excel, nem simulador HDM-4. Validação de MDB é de cabeçalho e nomes, não tabelas. Não publica dados contratuais no repositório.
 
 Testes do núcleo com originais BNDES 1 e medições fornecidas, em modo supervisão provisória e valor informado de teste; conferir interface e recálculo no Excel após deploy. Nenhum dado de contrato é incluído no ZIP de código.
+
+## v1.2.0 — Retificação de tráfego (aba 07)
+Substitua os arquivos app.py, core.py, budget.py, requirements.txt e README.md no mesmo repositório; adicione traffic.py. O arquivo principal continua app.py. Não publicar dados de contratos ou planilhas no GitHub.
+
+1. Importe os insumos originais e a medição SICOP como antes (inclusive anexos manuais se necessário). Não utilize uma planilha retificada como se fosse original.
+2. Na aba 07 escolha carregar o ZIP original de orçamento exportado pela aba 06 (v1.1/v1.2), ou use o orçamento autorizado na aba 06 da sessão. Validação de projeto, medição, SHA-256 do original/exportado e conteúdo das abas por reprocessamento. Um XLSX isolado ou um ZIP de orçamento que tenha sido salvo novamente no Excel não é aceito como pacote de origem.
+3. Escolha explicitamente uma hipótese: (a) projetar o total original de abertura 2024 até 2027, mesma hipótese da prévia v1.1; (b) projetar só a diferença atraída/desviada original e somar à Base 2027; (c) usar total original sem crescimento adicional. Não se presume aprovação fiscal de nenhuma delas. As alternativas Base e Projeto seguem a taxa vegetativa até 2026; a Base mantém a mesma trajetória até 2043. Após 2027 o Projeto cresce a partir do total da hipótese selecionada. A diferença Projeto–Base é assinada e pode não corresponder ao tráfego atraído original.
+4. Confira as tabelas e o gráfico por seção/categoria e marque as três confirmações para exportar a cópia integrada. O Excel mantém o layout G:J como bloco de referência da abertura (agora 2027), separado dos anos da série C:F e K:AC. A série anual da aba representa Projeto. O quadro-resumo D103:D142 preserva o ano-base 2022 e muda as linhas de referência de 2024 para 2027. Os valores Base e Projeto completos são exportados no CSV anual (2022–2043). Taxas C5:C8, volumes originais de 2021–2024 e nomes de seções são preservados. O total de abertura original e o incremento original ficam registrados na auditoria e nas fórmulas da hipótese. Linhas de acumulação anual contam cada ano uma vez, mantendo 2024–2043 quando originalmente presentes. Células de composição sem fluxo usam IFERROR para evitar divisão por zero. Nenhuma intervenção ou MDB é editado.
+5. Baixe o pacote `SC-xxx_orcamento_trafego_PRELIMINAR.zip`, que contém Excel integrado, duas auditorias JSON e três CSVs. Abra o Excel, force recálculo e confira. O orçamento fica intacto, inclusive suas fórmulas e fatores. Os resultados continuam preliminares; supervisão, abrangência da medição SC-283, escolha da hipótese e cronograma dependem de validação. Não importar no HDM-4 até retificar Improvements e MDBs.
+
+Testes: núcleo testado com os ZIPs de orçamento v1.1 efetivamente enviados pelo usuário, ambos os layouts e três hipóteses; verificação de caches, integridade das demais partes XLSX e rejeição de pacote de outro projeto. Não foi possível executar a interface Streamlit neste ambiente nem validar o recálculo no Excel desktop; executar esses testes após implantação. O módulo traffic.py opera diretamente sobre o XML do layout conhecido, sem dependências adicionais. Não é um editor genérico de outras planilhas.

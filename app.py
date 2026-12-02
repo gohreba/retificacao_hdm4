@@ -2,9 +2,10 @@ import streamlit as st
 import json, csv, io, zipfile
 from core import *
 from budget import get_workbook, prepare_budget, export_budget
+from traffic import VERSION, MODES, prepare_traffic, load_budget_package, export_traffic
 st.set_page_config(page_title='HDM-4 | Retificação de Estudos',layout='wide')
 st.title('HDM-4 | Retificação de Estudos')
-st.caption('v1.1.0 • BNDES 1 • Retificação de orçamento em cópia Excel — originais protegidos')
+st.caption(f'v{VERSION} • BNDES 1 • Retificação de orçamento e tráfego em cópia Excel — originais protegidos')
 code=st.sidebar.selectbox('Projeto',list(PROJECTS),format_func=lambda k:PROJECTS[k]['name'])
 end=st.sidebar.number_input('Novo ano de conclusão',2026,2026,2026,disabled=True)
 st.sidebar.markdown('**Primeiro ano de efeitos: 2027**')
@@ -45,7 +46,7 @@ try:
  rows,missing=reconcile(p,m)
 except KeyError as e: st.error(f'Planilha incompatível com o projeto ativo {PROJECTS[code]["name"]}: campo ou célula {e} ausente. Confira a planilha original e o projeto na barra lateral.');st.stop()
 except Exception as e: st.error(f'Falha na leitura dos insumos: {e}');st.stop()
-t1,t2,t3,t4,t5,t6=st.tabs(['01 • Inventário','02 • Orçamento','03 • Tráfego','04 • Cronograma','05 • Auditoria','06 • Retificar orçamento'])
+t1,t2,t3,t4,t5,t6,t7=st.tabs(['01 • Inventário','02 • Orçamento','03 • Tráfego','04 • Cronograma','05 • Auditoria','06 • Retificar orçamento','07 • Retificar tráfego'])
 with t1:
  st.subheader(p['project']); st.write('Projeto MDB:',p['project_mdb']);st.write('Rede MDB:',p['network_mdb']);st.write('Planilha original:',p['workbook']);st.write('Contrato / medição:',m['contract'],m['measurement'],m['date']);st.write('Quadro Lógico:',ql.name if ql else 'Não anexado — saída futura');st.warning('MDB identificado pelo nome ou seleção manual; cabeçalho verificado, tabelas não inspecionadas nesta versão. Confirme a base original no HDM-4.')
 with t2:
@@ -74,7 +75,7 @@ with t4:
  st.caption('Distribuição uniforme, com ajuste residual para totalizar 100%. Ano do contrato SICOP não é assumido como ano do Improvement.')
 with t5:
  st.warning('Pacote de diagnóstico, não base HDM-4 retificada. Nenhum MDB ou XLSX original será alterado.')
- report={'versao':'1.1.0','status':'PREVIA_NAO_APROVADA','projeto':p,'medicao':m,'reconciliacao':rows,'grupos_originais_sem_medicao':missing,'conclusao':end,'efeitos':end+1,'hipotese_trafego':mode,'trafego_previa':traffic,'cronograma_previa':sched,'quadro_logico_modelo':{'nome':ql.name,'sha256':sha(ql.getvalue())} if ql else None,'pendencias':['Validar abrangência das medições e extensão','Obter medição de supervisão','Confirmar mapeamento dos grupos e referência monetária','Inspecionar MDB e validar cronograma e tráfego com o fiscal']}
+ report={'versao':VERSION,'status':'PREVIA_NAO_APROVADA','projeto':p,'medicao':m,'reconciliacao':rows,'grupos_originais_sem_medicao':missing,'conclusao':end,'efeitos':end+1,'hipotese_trafego':mode,'trafego_previa':traffic,'cronograma_previa':sched,'quadro_logico_modelo':{'nome':ql.name,'sha256':sha(ql.getvalue())} if ql else None,'pendencias':['Validar abrangência das medições e extensão','Obter medição de supervisão','Confirmar mapeamento dos grupos e referência monetária','Inspecionar MDB e validar cronograma e tráfego com o fiscal']}
  def csv_bytes(rows):
   if not rows:return b''
   buf=io.StringIO();w=csv.DictWriter(buf,fieldnames=list(rows[0]),delimiter=';');w.writeheader();w.writerows(rows);return buf.getvalue().encode('utf-8-sig')
@@ -83,6 +84,7 @@ with t5:
   out.writestr('diagnostico.json',json.dumps(report,ensure_ascii=False,indent=2));out.writestr('orcamento.csv',csv_bytes(rows));out.writestr('trafego_original.csv',csv_bytes(p['traffic']));out.writestr('trafego_previa.csv',csv_bytes(traffic));out.writestr('cronograma_previa.csv',csv_bytes(sched))
  st.download_button('Baixar diagnóstico e memória de cálculo',buf.getvalue(),file_name=code+'_diagnostico.zip',mime='application/zip')
 
+budget_ready=None
 with t6:
  st.subheader('Retificação do orçamento — '+p['project'])
  st.info('Gera uma cópia do Excel original com a aba Orçamento atualizada. Não altera tráfego, Improvements, MDBs ou Quadros Lógicos. Utilize apenas as planilhas originais como entrada.')
@@ -125,3 +127,63 @@ with t6:
    st.download_button('Baixar pacote de retificação do orçamento (.zip)',package.getvalue(),file_name=f'{code}_orcamento_{suffix}.zip',mime='application/zip',key='package_'+scopekey)
   else:st.info('A exportação exige as quatro confirmações e, se informada supervisão medida, sua fonte documental.')
  except Exception as e:st.error('Não foi possível preparar/exportar o orçamento: '+str(e))
+
+with t7:
+ st.subheader('Retificação das taxas de crescimento e VMD — '+p['project'])
+ st.info('Mantém o ano-base, os volumes iniciais e as taxas originais. Crescimento vegetativo até 2026; efeito do Projeto em 2027. Gera uma única planilha com orçamento e tráfego retificados. Nenhum MDB é alterado.')
+ st.caption('Série anual de 2022 a 2043: Base e Projeto separados no CSV. Na aba original do Excel, a série anual representa Projeto; o bloco G:J apresenta os volumes de referência de 2027 e não integra a sequência anual.')
+ source=st.radio('Origem do orçamento já retificado',['Carregar pacote ZIP da aba 06 (v1.1 ou v1.2)','Usar orçamento gerado na aba 06 desta sessão'],key='traf_source_'+scopekey)
+ selected_budget=None
+ try:
+  original=get_workbook(data,p,uploads)
+  if source.startswith('Carregar'):
+   file_budget=st.file_uploader('Pacote de retificação do orçamento (.zip)',type=['zip'],key='traf_budget_'+scopekey)
+   if file_budget:selected_budget=load_budget_package(file_budget.getvalue(),original,p,m,code)
+   else:st.info('Anexe o ZIP do orçamento já baixado. Não é necessário refazer a aba 06.')
+  else:
+   selected_budget=budget_ready
+   if selected_budget is None:st.info('Complete as confirmações da aba 06 para disponibilizar o orçamento desta sessão.')
+  if selected_budget:
+   bcopy,baudit,bcsv=selected_budget
+   st.success('Orçamento identificado e conciliado com a planilha original e a medição ativa.')
+   st.write('Custo financeiro global/km:',brl(baudit['resultado']['global_financeiro_km']),'| Custo econômico global/km:',brl(baudit['resultado']['global_economico_km']))
+   if baudit['status']=='ORCAMENTO_PRELIMINAR':st.warning('Orçamento preliminar: pendências de supervisão ou medição final permanecem registradas.')
+  st.markdown('#### Hipótese de transferência para 2027')
+  chosen_method=st.selectbox('Método de cálculo',[None,*MODES],format_func=lambda v:MODES[v] if v else 'Selecione uma hipótese para visualizar',key='traf_method_'+scopekey)
+  st.caption('Projetar o total original mantém a hipótese da v1.1. Projetar apenas o incremento preserva o tráfego atraído/desviado original sobre o novo crescimento vegetativo. A primeira e a terceira podem produzir redução de tráfego em algumas classes. A escolha requer validação técnica do fiscal.')
+  if chosen_method:
+   blocks,tdetail,tseries=prepare_traffic(original,p,code,chosen_method,end)
+   st.dataframe([{k:v for k,v in r.items() if k!='linha'} for r in tdetail],hide_index=True,use_container_width=True)
+   sections=list(dict.fromkeys(r['secao'] for r in tdetail))
+   section=st.selectbox('Seção para gráfico',sections,key='traf_section_'+scopekey)
+   cls=st.selectbox('Categoria para gráfico',['Todas','VL','ON','VC1','VC2'],key='traf_class_'+scopekey)
+   chart=[]
+   for year in range(2022,2044):
+    rr=[r for r in tseries if r['ano']==year and r['secao']==section and (cls=='Todas' or r['classe']==cls)]
+    chart.append({'ano':year,'Base':sum(r['vmd_base'] for r in rr),'Projeto':sum(r['vmd_projeto'] for r in rr)})
+   st.line_chart(chart,x='ano',y=['Base','Projeto'])
+   st.caption('VMD (veículos/dia) da seção selecionada. As seções não são somadas como fluxo único da rodovia.')
+   with st.expander('Série anual completa — Base e Projeto'):
+    st.dataframe(tseries,hide_index=True,use_container_width=True)
+   if any(r['diferenca_projeto_base_2027']<0 for r in tdetail):st.warning('Há classes com Projeto inferior à Base em 2027. Confira as diferenças negativas: não são automaticamente classificadas como tráfego atraído.')
+   if selected_budget:
+    tk=scopekey+'_'+sha(bcopy)+'_'+chosen_method
+    a1=st.checkbox('Conferi a hipótese escolhida, os volumes de abertura originais e os resultados de 2027; autorizo sua utilização para conferência preliminar.',key='traf_a1_'+tk)
+    a2=st.checkbox('Confirmo que o ano-base, as taxas e as seções originais devem permanecer preservados; os efeitos da obra começam em 2027.',key='traf_a2_'+tk)
+    a3=st.checkbox('Autorizo a exportação da cópia integrada, reconhecendo as pendências de validação do orçamento e do tráfego.',key='traf_a3_'+tk)
+    if a1 and a2 and a3:
+     integrated,taudit,details,annual=export_traffic(original,bcopy,baudit,p,code,chosen_method,dict(metodo=a1,premissas=a2,exportacao=a3))
+     name=f'{code}_Dados_de_Projeto_HDM_Orcamento_e_Trafego_PRELIMINAR.xlsx'
+     package=io.BytesIO()
+     with zipfile.ZipFile(package,'w',zipfile.ZIP_DEFLATED) as out:
+      out.writestr(name,integrated)
+      out.writestr('auditoria_orcamento.json',json.dumps(baudit,ensure_ascii=False,indent=2))
+      out.writestr('grupos_retificados.csv',bcsv)
+      out.writestr('auditoria_trafego.json',json.dumps(taudit,ensure_ascii=False,indent=2))
+      out.writestr('trafego_2027_por_classe.csv',csv_bytes(details))
+      out.writestr('trafego_anual_base_projeto.csv',csv_bytes(annual))
+     st.success('Cópia integrada gerada. Orçamento preservado; tráfego retificado. Abra no Excel, confira o recálculo e não substitua a planilha original.')
+     st.download_button('Baixar planilha integrada (.xlsx)',integrated,file_name=name,mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',key='traf_xlsx_'+tk)
+     st.download_button('Baixar pacote de retificação de orçamento e tráfego (.zip)',package.getvalue(),file_name=f'{code}_orcamento_trafego_PRELIMINAR.zip',mime='application/zip',key='traf_zip_'+tk)
+    else:st.info('Marque as três confirmações de tráfego após conferir os resultados para habilitar a exportação.')
+ except Exception as e:st.error('Não foi possível preparar a retificação do tráfego: '+str(e))
