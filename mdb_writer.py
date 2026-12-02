@@ -10,10 +10,10 @@ from collections import Counter
 import json, math, subprocess, shutil, re, os
 from core import sha, norm, cleanpath
 from budget import get_workbook
-from traffic import prepare_traffic
+from traffic import prepare_traffic, SHARED_MODES
 from improvements import (get_blob, standards_candidates, read_mdb, load_integrated,
  inspect_links, prepare_plan, require, rows, csv_data, num, integer, SLOTS)
-VERSION='1.4.0'
+VERSION='1.5.0'
 PKEY=('ANALYSISID','ALTTIVE_ID','DIVPD_ID')
 DKEY=('ANALYSISID','ALTTIVE_ID','SEC_ID','DIVPD_ID')
 VKEY=(*DKEY,'VEH_ID')
@@ -37,6 +37,15 @@ def load_plan(package):
   a=json.loads(z.read('auditoria_improvements.json'))
  demand(a.get('versao')=='1.3.0' and a.get('status')=='PLANO_PRELIMINAR_SEM_GRAVACAO','Use o plano preliminar da aba 08, versão 1.3.0.')
  return a
+
+def balanced_comp(volumes):
+ """Largest remainder in tenths of a percent, stable by class name."""
+ from decimal import ROUND_FLOOR
+ total=sum(volumes.values());demand(total>0 and all(v>=0 for v in volumes.values()),'Volumes inválidos.')
+ raw={k:v*1000/total for k,v in volumes.items()};units={k:int(v.to_integral_value(rounding=ROUND_FLOOR)) for k,v in raw.items()}
+ for k in sorted(raw,key=lambda k:(-(raw[k]-units[k]),k))[:1000-sum(units.values())]:units[k]+=1
+ demand(sum(units.values())==1000,'Composição não fecha 100,0%.')
+ return {k:Decimal(v)/10 for k,v in units.items()}
 
 def build_operations(pj,net,std,plan,ba,pinfo,detail,financial,denominator):
  """Reconstrói o plano de 1.3 a partir dos registros reais, não confia no CSV de alterações."""
@@ -98,12 +107,20 @@ def build_operations(pj,net,std,plan,ba,pinfo,detail,financial,denominator):
  demand(base['ALTTIVE_ID']=='0' and proj['ALTTIVE_ID']=='1','Identificadores de alternativas diferentes do piloto.')
  bp=next(r for r in periods if for_alt(r,base)); pp=next(r for r in periods if for_alt(r,proj))
  bk=bykey(bp,PKEY);pk=bykey(pp,PKEY)
+ mode=pinfo['metodo']; shared=mode in SHARED_MODES
  for r in vals:
-  if match(r,bk):delete('Prj_sectPeriodsDivVals',bykey(r,VKEY),r)
+  if not shared and match(r,bk):delete('Prj_sectPeriodsDivVals',bykey(r,VKEY),r)
  for r in divs:
-  if match(r,bk):delete('Prj_sectPeriodsDiv',bykey(r,DKEY),r)
- delete('Prj_divPeriods',bk,bp)
- upd('projeto','Prj_divPeriods',pk,pp,'START_YEAR',2027)
+  if not shared and match(r,bk):delete('Prj_sectPeriodsDiv',bykey(r,DKEY),r)
+ if not shared:delete('Prj_divPeriods',bk,bp)
+ if mode!='shared2024':upd('projeto','Prj_divPeriods',pk,pp,'START_YEAR',2027)
+ if mode=='shared2027':upd('projeto','Prj_divPeriods',bk,bp,'START_YEAR',2027)
+ def insert(table,keys,row):
+  ops.append({'role':'projeto','table':table,'key':bykey(row,keys),'action':'INSERT','field':'','old':'','new':'','row':row})
+ if mode=='shared2024':
+  demand(set(pp)==set((*PKEY,'START_YEAR','DESC')),'Esquema de período não reconhecido.')
+  demand(pp['DIVPD_ID']=='0','ID do período original incompatível.')
+  insert('Prj_divPeriods',PKEY,{**pp,'DIVPD_ID':'1','START_YEAR':'2027','DESC':'Obra 2027'})
  traffic=[]; seen=set(); expected_class={'VL':Decimal('1.5'),'ON':Decimal('1.8'),'VC1':Decimal('4.4'),'VC2':Decimal('4.5')}
  for s in sel:
   section=s['SECTION_ID']; rr=[r for r in detail if r['secao'].split(' - ',1)[0].strip()==section]
@@ -120,27 +137,51 @@ def build_operations(pj,net,std,plan,ba,pinfo,detail,financial,denominator):
    mapped[cc[0]]=v
   demand(set(mapped)==set(expected_class),'Mapeamento de classes incompleto.')
   demand(same_num(sum(float(r['COMP']) for r in vv),100),'Composição original não totaliza 100%.')
-  total=sum(num(r['projeto_2027'],'VMD 2027') for r in rr);demand(total>0,'VMD total inválido.')
-  total_int=total.quantize(Decimal('1'),rounding=ROUND_HALF_UP)
-  upd('projeto','Prj_sectPeriodsDiv',dk,d,'NEW_AADT',total_int)
-  parts=[]
-  for i,r in enumerate(rr):
-   cls=r['classe']; v=mapped[cls];demand(same_num(r['taxa']*100,v['GROWTH']),'Taxa do Excel difere do MDB.')
+  for r in rr:
+   cls=r['classe'];v=mapped[cls];demand(same_num(r['taxa']*100,v['GROWTH']),'Taxa do Excel difere do MDB.')
    demand(same_num(float(d['NEW_AADT']),sum(x['total_original_2024'] for x in rr)),'VMD original da abertura não concilia com Excel.')
-   # Original composition is rounded to tenths; verify mapping against original volumes within 0.15 pp.
-   demand(abs(float(v['COMP'])-r['total_original_2024']/float(d['NEW_AADT'])*100)<=.15,'Composição original incompatível com a categoria '+cls)
-   comp=(num(r['projeto_2027'],'VMD')/total*100).quantize(Decimal('.000001'),rounding=ROUND_HALF_UP) if i<3 else Decimal(100)-sum(parts)
-   parts.append(comp);upd('projeto','Prj_sectPeriodsDivVals',bykey(v,VKEY),v,'COMP',comp)
-   traffic.append({'secao':section,'classe':cls,'VEH_ID':v['VEH_ID'],'VMD_2027_Excel':r['projeto_2027'],'AADT_MDB':int(total_int),'COMP_percentual':float(comp),'VMD_MDB_aprox':float(total_int*comp/100),'GROWTH_preservado':v['GROWTH']})
-   seen.add((section,cls))
+   demand(abs(float(v['COMP'])-r['total_original_2024']/float(d['NEW_AADT'])*100)<=.15,'Composição original incompatível: '+cls)
+  # The common background must be checked against the actual BASE rows.
+  bd=[r for r in divs if match(r,bk) and r['SEC_ID']==s['SEC_ID']]
+  demand(len(bd)==1,'Variação Base não é única.')
+  bd=bd[0];bv=[r for r in vals if match(r,bykey(bd,DKEY))]
+  bm={cls:next((r for r in bv if r['VEH_ID']==v['VEH_ID']),None) for cls,v in mapped.items()}
+  demand(len(bv)==4 and bd['GROWTHTYPE']==d['GROWTHTYPE'] and all(bm.values()),'Composição Base incompatível.')
+  demand(same_num(bd['NEW_AADT'],sum(x['normal_original_2024'] for x in rr)),'VMD original Base não concilia com Excel.')
+  for r in rr:
+   v=bm[r['classe']];demand(same_num(v['GROWTH'],mapped[r['classe']]['GROWTH']) and abs(float(v['COMP'])-r['normal_original_2024']/float(bd['NEW_AADT'])*100)<=.15,'Composição Base original diverge.')
+  def record(target,year,src,vm,volumes,add=False,period=None):
+   total=sum(volumes.values()); total_int=total.quantize(Decimal('1'),rounding=ROUND_HALF_UP); parts=balanced_comp(volumes)
+   if add:
+    demand(set(src)==set((*DKEY,'NEW_AADT','GROWTHTYPE')),'Esquema de seção não reconhecido.')
+    insert('Prj_sectPeriodsDiv',DKEY,{**src,'DIVPD_ID':period,'NEW_AADT':str(total_int)})
+   else:upd('projeto','Prj_sectPeriodsDiv',bykey(src,DKEY),src,'NEW_AADT',total_int)
+   for cls,v in vm.items():
+    comp=parts[cls]
+    if add:
+     demand(set(v)==set((*VKEY,'COMP','GROWTH')),'Esquema veicular não reconhecido.')
+     insert('Prj_sectPeriodsDivVals',VKEY,{**v,'DIVPD_ID':period,'COMP':str(comp)})
+    else:upd('projeto','Prj_sectPeriodsDivVals',bykey(v,VKEY),v,'COMP',comp)
+    traffic.append({'secao':section,'classe':cls,'VEH_ID':v['VEH_ID'],'VMD_referencia_Excel':float(volumes[cls]),'AADT_MDB':int(total_int),'COMP_percentual':float(comp),'VMD_MDB_aprox':float(total_int*comp/100),'GROWTH_preservado':v['GROWTH'],'alternativa':target,'ano':year})
+  if mode=='shared2024':
+   # Preserve the actual BASE period (including original tenths); copy its exact rows' values to PROJECT period 0.
+   upd('projeto','Prj_sectPeriodsDiv',dk,d,'NEW_AADT',bd['NEW_AADT'])
+   for cls,v in mapped.items():upd('projeto','Prj_sectPeriodsDivVals',bykey(v,VKEY),v,'COMP',bm[cls]['COMP'])
+   for target in ('BASE','PROJETO'):
+    for cls,v in bm.items():traffic.append({'secao':section,'classe':cls,'VEH_ID':v['VEH_ID'],'VMD_referencia_Excel':None,'AADT_MDB':int(bd['NEW_AADT']),'COMP_percentual':float(v['COMP']),'VMD_MDB_aprox':float(bd['NEW_AADT'])*float(v['COMP'])/100,'GROWTH_preservado':v['GROWTH'],'alternativa':target,'ano':2024})
+  if mode=='shared2027':record('BASE',2027,bd,bm,{r['classe']:num(r['base_2027'],'VMD Base') for r in rr})
+  record('PROJETO',2027,d,mapped,{r['classe']:num(r['projeto_2027'],'VMD Projeto') for r in rr},add=mode=='shared2024',period='1')
+  seen.update((section,r['classe']) for r in rr)
  demand(len(seen)==len(detail)==8,'Nem todos os registros de tráfego foram abrangidos.')
- return ops,{'versao':VERSION,'status':'PRELIMINAR_TESTE_ISOLADO','criterio_financeiro':financial,'denominador':denominator,'extensao_rede_km':float(length),'extensao_calculo_km':float(denom),'custo_financeiro_unitario_orcamento':float(fin),'custo_financeiro_unitario_mdb':float(fin) if financial=='fill' else 0,'custo_economico_unitario':float(eco),'custo_economico_aplicado_rede':float(eco*length),'trafego':traffic,'pacote_integrado':pinfo,'analise_original':pr[0],'pendencias':['Validar hipótese de tráfego com fiscal','Confirmar supervisão e referência monetária','Conferir taxas efetivas do cenário BASE no HDM-4 após excluir variação','Conferir unidade dos custos e execução 2022–2026 na interface HDM-4','Usar workspace isolado: outros projetos podem compartilhar os padrões','Importar e executar HDM-4 para validar os resultados']}
+ return ops,{'versao':VERSION,'status':'PRELIMINAR_TESTE_ISOLADO','criterio_financeiro':financial,'denominador':denominator,'extensao_rede_km':float(length),'extensao_calculo_km':float(denom),'custo_financeiro_unitario_orcamento':float(fin),'custo_financeiro_unitario_mdb':float(fin) if financial=='fill' else 0,'custo_economico_unitario':float(eco),'custo_economico_aplicado_rede':float(eco*length),'trafego':traffic,'metodo_trafego':mode,'ano_demais_obras':2024 if mode=='shared2024' else 2027 if mode=='shared2027' else None,'pacote_integrado':pinfo,'analise_original':pr[0],'pendencias':['Validar hipótese de tráfego com fiscal','Confirmar supervisão e referência monetária','Conferir taxas e períodos efetivos de ambas alternativas no HDM-4','Conferir unidade dos custos e execução 2022–2026 na interface HDM-4','Usar workspace isolado: outros projetos podem compartilhar os padrões','Importar e executar HDM-4 para validar os resultados']}
 
 def apply_expected(db,ops):
  from copy import deepcopy
  expect=deepcopy(db)
  for op in ops:
   rr=expect['tables'][op['table']]['rows']; matches=[r for r in rr if all(r[k]==v for k,v in op['key'].items())]
+  if op['action']=='INSERT':
+   demand(not matches,'Chave já existe: '+str(op['key']));demand(set(op['row'])==set(expect['tables'][op['table']]['columns']),'Colunas de inserção divergentes.');rr.append(dict(op['row']));continue
   demand(len(matches)==1,'Chave não é única no banco: '+str(op['key']))
   r=matches[0]
   if op['action']=='DELETE':demand(r==op['row'],'Registro original diverge.');rr.remove(r)
@@ -159,9 +200,10 @@ def verify_database(before,after,ops):
   keys=tuple(changed[0]['key']); aa={tuple(r[k] for k in keys):r for r in actual['rows']}; ee={tuple(r[k] for k in keys):r for r in t['rows']}
   demand(len(aa)==len(actual['rows']) and len(ee)==len(t['rows']) and set(aa)==set(ee),'Chaves ou cardinalidade divergem: '+name)
   allowed={(tuple(o['key'][k] for k in keys),o['field']) for o in changed if o['action']=='UPDATE'}
+  inserted={tuple(o['key'][k] for k in keys) for o in changed if o['action']=='INSERT'}
   for key,row in ee.items():
    for field,val in row.items():
-    demand((same_num(val,aa[key][field]) if (key,field) in allowed else val==aa[key][field]),f'Divergência após gravação: {name} / {key} / {field}')
+    demand((same_num(val,aa[key][field]) if (key,field) in allowed or key in inserted else val==aa[key][field]),f'Divergência após gravação: {name} / {key} / {field}')
  return True
 
 def write_copy(blob,ops):
@@ -178,6 +220,9 @@ def write_copy(blob,ops):
    parts=[o['action'],o['table'],str(len(o['key']))]
    for k,v in o['key'].items():parts.extend((k,v))
    parts.extend((o['field'],o['old'],o['new']))
+   if o['action']=='INSERT':
+    parts.append(str(len(o['row'])))
+    for k,v in o['row'].items():parts.extend((k,v))
    lines.append('\t'.join(enc(x) for x in parts))
   script=d/'operations.tsv';script.write_text('\n'.join(lines)+'\n',encoding='ascii')
   r=subprocess.run(['java','-cp',str(lib/'*'),str(ROOT/'MdbWriter.java'),str(file),str(script)],capture_output=True,text=True,timeout=120)
@@ -206,6 +251,7 @@ def show_writer(st,data,p,m,code,uploads,scopekey):
   for blob in (pb,nb,sb):
    if sha(blob) not in cache:cache[sha(blob)]=read_all(blob)
   pj,net,std=(cache[sha(x)] for x in (pb,nb,sb))
+  if ta['metodo'] not in SHARED_MODES:st.error('Pacote legado: para evitar excluir os efeitos externos da Base, gere novo pacote na aba 07 com uma das duas hipóteses de demais obras e novo plano na aba 08.');return
   _,detail,_=prepare_traffic(original,p,code,ta['metodo'])
   f=st.radio('Custo financeiro FIN_COST',['preserve','fill'],format_func=lambda v:'Manter zero — convenção original' if v=='preserve' else 'Preencher custo financeiro global/km',key='write_fin_'+token)
   d=st.radio('Denominador para custos unitários',['excel','network'],format_func=lambda v:'Preservar extensão do Excel (11,04 km)' if v=='excel' else 'Conciliar investimento total à extensão da rede (aprox. 11 km)',key='write_den_'+token)
@@ -213,9 +259,9 @@ def show_writer(st,data,p,m,code,uploads,scopekey):
   st.write('Hipótese:',ta['descricao_metodo']);st.write('Custos e extensão:',{k:v for k,v in audit.items() if k.startswith(('custo','extensao'))})
   st.dataframe(audit['trafego'],hide_index=True,use_container_width=True)
   st.dataframe([{**o,'key':str(o['key'])} for o in ops],hide_index=True,use_container_width=True)
-  st.warning('A Base perde apenas a variação de abertura de 2024; nenhuma taxa de crescimento original é escrita. Confira no HDM-4 se a taxa vegetativa efetiva após excluir a variação é a esperada. Mapeamento VEH_ID inferido pelas quatro taxas distintas e conferido pela composição original; valide na frota.')
+  st.warning('Efeitos das demais obras presentes nas duas alternativas. Confira a data acordada com o fiscal, o VMD e as taxas efetivas na interface do HDM-4. Mapeamento VEH_ID inferido pelas quatro taxas distintas e conferido pela composição original; valide na frota.')
   ck=token+'_'+f+'_'+d
-  checks=[st.checkbox(t,key='write_check_'+str(i)+'_'+ck) for i,t in enumerate(['Conferi hipótese de tráfego, categorias VEH_ID, volumes e composição.','Conferi unidade, início original, custos e denominador. Reconheço supervisão provisória.','Usarei exclusivamente uma cópia isolada do workspace e preservarei os originais.','Autorizo gravar somente as cópias para teste preliminar e conferir a importação no HDM-4.'])]
+  checks=[st.checkbox(t,key='write_check_'+str(i)+'_'+ck) for i,t in enumerate(['Conferi o ano das demais obras, hipótese de tráfego, categorias VEH_ID, volumes e composição.','Conferi unidade, início original, custos e denominador. Reconheço supervisão provisória.','Usarei exclusivamente uma cópia isolada do workspace e preservarei os originais.','Autorizo gravar somente as cópias para teste preliminar e conferir a importação no HDM-4.'])]
   if not all(checks):return
   st.download_button('Baixar plano conferido (JSON — sem MDB)',json.dumps({**audit,'operacoes':ops,'sha_originais':{'projeto':sha(pb),'rede':sha(nb),'padroes':sha(sb)}},ensure_ascii=False,indent=2),file_name=code+'_plano_mdb_PRELIMINAR.json',mime='application/json',key='write_plan_download_'+ck)
   if st.button('Gerar e verificar MDBs retificados',key='write_go_'+ck):
@@ -228,7 +274,7 @@ def show_writer(st,data,p,m,code,uploads,scopekey):
     out=BytesIO()
     with ZipFile(out,'w',ZIP_DEFLATED) as z:
      z.writestr('MDB/'+cleanpath(pn).rsplit('/',1)[-1],out_blobs['projeto']);z.writestr('MDB/ImprovStds.mdb',out_blobs['padroes']);z.writestr('MDB/'+cleanpath(nn).rsplit('/',1)[-1],nb)
-     z.writestr('auditoria_mdb.json',json.dumps(audit,ensure_ascii=False,indent=2));z.writestr('trafego_mdb_2027.csv',csv_data(audit['trafego']));z.writestr('alteracoes_mdb.csv',csv_data([{**o,'key':json.dumps(o['key'])} for o in ops],['role','table','key','action','field','old','new']));z.writestr('LEIA-ME.txt','PRELIMINAR. Use uma cópia isolada do workspace HDM-4, com o programa fechado durante a cópia. Importe padrões e projeto pelos comandos próprios do HDM-4; não substitua objects.dat, objects.idx ou RunData.mdb. Rede original incluída para conferência. Confira duração, parcelas, custo, tráfego e horizonte na interface antes de simular. Não use os resultados como finais sem validação do fiscal.')
+     z.writestr('auditoria_mdb.json',json.dumps(audit,ensure_ascii=False,indent=2));z.writestr('trafego_mdb_periodos.csv',csv_data(audit['trafego']));z.writestr('alteracoes_mdb.csv',csv_data([{**o,'key':json.dumps(o['key'])} for o in ops],['role','table','key','action','field','old','new']));z.writestr('LEIA-ME.txt','PRELIMINAR. Use uma cópia isolada do workspace HDM-4, com o programa fechado durante a cópia. Importe padrões e projeto pelos comandos próprios do HDM-4; não substitua objects.dat, objects.idx ou RunData.mdb. Rede original incluída para conferência. Confira duração, parcelas, custo, tráfego e horizonte na interface antes de simular. Não use os resultados como finais sem validação do fiscal.')
     st.session_state['_writer_output']=(ck,out.getvalue())
   saved=st.session_state.get('_writer_output')
   if saved and saved[0]==ck:

@@ -31,6 +31,31 @@ class PilotTests(unittest.TestCase):
    sub=[o for o in ops if o['role']==role];expected=apply_expected(db,sub);self.assertTrue(verify_database(db,expected,sub))
  def test_fill_and_network(self):
   ops,a=self.build('fill','network');self.assertEqual(sum(o['field']=='FIN_COST' for o in ops),2);self.assertAlmostEqual(a['custo_economico_aplicado_rede'],self.ba['resultado']['global_economico'],places=5)
+ def test_shared_modes(self):
+  from traffic import SHARED_MODES,export_traffic,load_budget_package
+  from improvements import prepare_plan
+  root=Path(__file__).parent.parent
+  raw=(root/'BNDES 1.zip').read_bytes();m=parse_pdf((root/'pomerode_medicao_047.pdf').read_bytes());original=get_workbook(raw,self.p,{})
+  b,ba,_=load_budget_package((root/'SC-110_orcamento_PRELIMINAR.zip').read_bytes(),original,self.p,m,'SC-110')
+  for mode in SHARED_MODES:
+   with self.subTest(mode=mode):
+    book,ta,detail,series=export_traffic(original,b,ba,self.p,'SC-110',mode,dict(metodo=True,premissas=True,exportacao=True))
+    pi={**self.pi,'metodo':mode,'sha_planilha':ta['sha_exportado']}
+    cfg={s['id']:{'start':s['inicio_confirmado'],'scale':s['escala_parcelas'],'finance':s['custo_financeiro_proposto'],'economic':s['custo_economico_proposto'],'source':s['fonte_confirmacao'],'cost_reason':s['criterio_custo']} for s in self.plan['padroes']}
+    chosen=[tuple(l['chave']) for s in self.plan['padroes'] for l in s['vinculos']]
+    plan=prepare_plan(self.pj,self.std,self.net,chosen,cfg,ba,pi)
+    ops,a=build_operations(self.pj,self.net,self.std,plan,ba,pi,detail,'preserve','excel')
+    self.assertFalse(any(o['action']=='DELETE' for o in ops));self.assertEqual(sum(o['action']=='INSERT' for o in ops),11 if mode=='shared2024' else 0)
+    for role,db in [('projeto',self.pj),('padroes',self.std)]:
+     sub=[o for o in ops if o['role']==role];after=apply_expected(db,sub);self.assertTrue(verify_database(db,after,sub))
+     if role=='projeto':
+      periods=after['tables']['Prj_divPeriods']['rows'];self.assertEqual(sorted((r['ALTTIVE_ID'],r['START_YEAR']) for r in periods),[('0','2024'),('1','2024'),('1','2027')] if mode=='shared2024' else [('0','2027'),('1','2027')])
+      for d in after['tables']['Prj_sectPeriodsDiv']['rows']:
+       vv=[r for r in after['tables']['Prj_sectPeriodsDivVals']['rows'] if all(r[k]==d[k] for k in ('ANALYSISID','ALTTIVE_ID','SEC_ID','DIVPD_ID'))];self.assertEqual(len(vv),4);self.assertAlmostEqual(sum(round(float(r['COMP']),1) for r in vv),100)
+    for r in series:
+     if r['ano']<=2026:self.assertAlmostEqual(r['vmd_base'],r['vmd_projeto'])
+    self.assertEqual({r['secao']:r['AADT_MDB'] for r in a['trafego'] if r['ano']==2027 and r['alternativa']=='PROJETO'},{'S1':5784,'S2':6062})
+    print(mode,'operacoes',len(ops))
  def test_bad_hash(self):
   p=copy.deepcopy(self.plan);p['sha_mdb_projeto']='x';self.assertRaises(ValueError,self.build,p=p)
  def test_bad_plan(self):

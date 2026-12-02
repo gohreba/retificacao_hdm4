@@ -40,10 +40,24 @@ class MdbWriter {
     if(line.isBlank())continue;
     String[] a=Arrays.stream(line.split("\t",-1)).map(MdbWriter::decode).toArray(String[]::new);
     String action=a[0],table=a[1];int k=Integer.parseInt(a[2]);Map<String,String> key=new LinkedHashMap<>();
-    if(a.length!=3+2*k+3)throw new IllegalArgumentException("Plano inválido");
+    if(a.length<3+2*k+3)throw new IllegalArgumentException("Plano inválido");
     for(int i=0;i<k;i++)key.put(a[3+2*i],a[4+2*i]);
     String field=a[3+2*k],old=a[4+2*k],value=a[5+2*k];
     if(!KEYS.containsKey(table)||!KEYS.get(table).equals(key.keySet()))throw new IllegalArgumentException("Tabela/chave não autorizada");
+    if(action.equals("INSERT")){
+     if(table.equals("Improves")||!"1".equals(key.get("ALTTIVE_ID"))||!"1".equals(key.get("DIVPD_ID")))throw new IllegalArgumentException("Inserção não autorizada");
+     Table t=db.getTable(table);if(t==null)throw new IllegalStateException("Tabela ausente");
+     for(Row r:t)if(matches(r,key))throw new IllegalStateException("Chave já existe");
+     int pos=6+2*k;int n=Integer.parseInt(a[pos++]);if(a.length!=pos+2*n||n!=t.getColumns().size())throw new IllegalArgumentException("Colunas de inserção inválidas");
+     Map<String,String> row=new HashMap<>();for(int i=0;i<n;i++)if(row.put(a[pos+2*i],a[pos+2*i+1])!=null)throw new IllegalArgumentException("Coluna duplicada");
+     for(var e:key.entrySet())if(!e.getValue().equals(row.get(e.getKey())))throw new IllegalArgumentException("Chave divergente");
+     Object[] values=new Object[n];for(Column col:t.getColumns()){
+      String val=row.get(col.getName());if(val==null)throw new IllegalArgumentException("Coluna ausente");
+      values[col.getColumnIndex()]=col.getType()==DataType.TEXT?val:convert(col,val);
+     }
+     t.addRow(values);continue;
+    }
+    if(a.length!=6+2*k)throw new IllegalArgumentException("Plano inválido");
     if(action.equals("UPDATE")){if(!FIELDS.get(table).contains(field))throw new IllegalArgumentException("Campo não autorizado");}
     else if(!action.equals("DELETE")||table.equals("Improves")||!key.get("ALTTIVE_ID").equals("0"))throw new IllegalArgumentException("Exclusão não autorizada");
     Table t=db.getTable(table);if(t==null)throw new IllegalStateException("Tabela ausente");

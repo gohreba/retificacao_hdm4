@@ -10,7 +10,9 @@ from budget import Q, R, xml, dump, export_budget
 
 VERSION='1.2.0'
 SHEET='taxas de crescimento e vmd'
+SHARED_MODES={'shared2024':'Demais obras em 2024 nas duas alternativas; obra avaliada em 2027','shared2027':'Demais obras e obra avaliada em 2027, com efeitos externos nas duas alternativas'}
 MODES={
+ **SHARED_MODES,
  'grow':'Projetar o total original de abertura até 2027 (hipótese da v1.1)',
  'increment':'Projetar somente o tráfego atraído/desviado original e somar à Base de 2027',
  'absolute':'Usar o total original de abertura sem crescimento adicional',
@@ -55,15 +57,15 @@ def prepare_traffic(original,p,code,mode,end=2026):
     orig=next((x for x in p['traffic'] if x['secao']==sec and x['classe']==k),None)
     if not orig or not all(close(a,b_) for a,b_ in [(b,orig['vmd_base']),(n,orig['normal_original']),(total-n,orig['atraido_original']),(rate,orig['taxa']),(t.get('F'+str(r),0),b*(1+rate)**2)]):raise ValueError('Inconsistência entre resumo, série original e diagnóstico: '+str(sec)+' / '+k)
    elif any((b,n,total)):raise ValueError('Bloco não identificado contém tráfego.')
-   growth=(1+rate)**3; base=b*(1+rate)**5
-   project=total*growth if mode=='grow' else base+(total-n)*growth if mode=='increment' else total
+   growth=(1+rate)**3; base=n*growth if mode in SHARED_MODES else b*(1+rate)**5
+   project=total*growth if mode=='grow' or mode in SHARED_MODES else base+(total-n)*growth if mode=='increment' else total
    if project<0:raise ValueError('Hipótese produz volume negativo.')
-   row={'secao':sec if active else '', 'classe':k,'linha':r,'ano_base':2022,'taxa':rate,'vmd_base_2022':b,'normal_original_2024':n,'atraido_original_2024':total-n,'total_original_2024':total,'base_2026':b*(1+rate)**4,'base_2027':base,'projeto_2027':project,'diferenca_projeto_base_2027':project-base}
+   row={'secao':sec if active else '', 'classe':k,'linha':r,'ano_base':2022,'taxa':rate,'vmd_base_2022':b,'normal_original_2024':n,'atraido_original_2024':total-n,'total_original_2024':total,'base_2026':n*(1+rate)**2 if mode=='shared2024' else b*(1+rate)**4,'base_2027':base,'projeto_2027':project,'diferenca_projeto_base_2027':project-base}
    rr.append(row)
    if active:
     detail.append(row)
     for y in range(2022,2044):
-     bv=b*(1+rate)**(y-2022); pv=bv if y<=2026 else project*(1+rate)**(y-2027)
+     bv=n*(1+rate)**(y-2024) if (mode=='shared2024' and y>=2024) or (mode=='shared2027' and y>=2027) else b*(1+rate)**(y-2022); pv=bv if y<=2026 else project*(1+rate)**(y-2027)
      series.append({'secao':sec,'classe':k,'ano':y,'vmd_base':bv,'vmd_projeto':pv,'diferenca':pv-bv})
   blocks.append((h,sr,active,rr))
  if sum(x[2] for x in blocks)!=expected:raise ValueError('Seções ativas não correspondem ao piloto.')
@@ -123,32 +125,33 @@ def export_traffic(original,budget_copy,budget_audit,p,code,mode,approval):
     else:setcell(c+str(h),y,f'{chr(ord(c)-1)}{h}+1')
    for c,v in [('G','2027 Base (ref.)'),('H','%'),('I','2027 Projeto (ref.)'),('J','%')]:setcell(c+str(h),v)
    for y,c in ANNUAL.items():setcell(c+str(h),y,f'F{h}+{y-2024}')
-   setcell('B'+str(h-1),'Rota Atual — G:J: referência 2027; série anual em C:F e K:AC')
+   setcell('B'+str(h-1),'Rota Atual — G:J: referência 2027; série anual em C:F e K:AC' if mode not in SHARED_MODES else 'Rota Atual — demais obras '+('2024' if mode=='shared2024' else '2027')+'; obra avaliada 2027; G:J referência')
    totalrow=h+5; annualrow=h+6
    btot=sum(x['base_2027'] for x in rr);ptot=sum(x['projeto_2027'] for x in rr)
    for j,x in enumerate(rr):
     r=x['linha']; rate=x['taxa']; gr=f'$C${5+j}'; b=x['vmd_base_2022']; pv=x['projeto_2027']; bv=x['base_2027']; total=x['total_original_2024']; delta=x['atraido_original_2024']
-    setcell(f'G{r}',bv,f'L{r}*(1+{gr})')
-    if mode=='grow': f=f'{total:.16g}*(1+{gr})^3'
+    if mode=='shared2024':setcell(f'F{r}',x['normal_original_2024'],None)
+    setcell(f'G{r}',bv,f'{x["normal_original_2024"]:.16g}*(1+{gr})^3' if mode in SHARED_MODES else f'L{r}*(1+{gr})')
+    if mode=='grow' or mode in SHARED_MODES: f=f'{total:.16g}*(1+{gr})^3'
     elif mode=='increment':f=f'G{r}+({delta:.16g})*(1+{gr})^3'
     else:f=f'{total:.16g}'
     setcell(f'I{r}',pv,f)
     setcell(f'H{r}',bv/btot if btot else 0,f'IFERROR(G{r}/$G${totalrow},0)')
     setcell(f'J{r}',pv/ptot if ptot else 0,f'IFERROR(I{r}/$I${totalrow},0)')
     for y,c in ANNUAL.items():
-     val=b*(1+rate)**(y-2022) if y<=2026 else pv*(1+rate)**(y-2027)
+     val=(x['normal_original_2024']*(1+rate)**(y-2024) if mode=='shared2024' else b*(1+rate)**(y-2022)) if y<=2026 else pv*(1+rate)**(y-2027)
      prev='F' if y==2025 else 'K' if y==2026 else 'I' if y==2027 else ANNUAL[y-1]
      f=f'{prev}{r}' if y==2027 else f'{prev}{r}*(1+{gr})'
      setcell(c+str(r),val,f)
-   for c,tot in [('G',btot),('I',ptot)]+[(c,sum(x['vmd_base_2022']*(1+x['taxa'])**(y-2022) if y<=2026 else x['projeto_2027']*(1+x['taxa'])**(y-2027) for x in rr)) for y,c in ANNUAL.items()]:
+   for c,tot in ([('F',sum(x['normal_original_2024'] for x in rr))] if mode=='shared2024' else [])+[('G',btot),('I',ptot)]+[(c,sum((x['normal_original_2024']*(1+x['taxa'])**(y-2024) if mode=='shared2024' else x['vmd_base_2022']*(1+x['taxa'])**(y-2022)) if y<=2026 else x['projeto_2027']*(1+x['taxa'])**(y-2027) for x in rr)) for y,c in ANNUAL.items()]:
     setcell(c+str(totalrow),tot,f'SUM({c}{h+1}:{c}{h+4})')
    # Existing annual accumulation rows only, keeping 2024–2043 and avoiding double count of reference 2027.
    if active or cells.get('I'+str(annualrow)) is not None and cells['I'+str(annualrow)].find(Q('f')) is not None:
-    vals={2024:sum(x['vmd_base_2022']*(1+x['taxa'])**2 for x in rr)}
+    vals={2024:sum(x['normal_original_2024'] if mode=='shared2024' else x['vmd_base_2022']*(1+x['taxa'])**2 for x in rr)}
     setcell('F'+str(annualrow),vals[2024]*365,f'F{totalrow}*365',style_from='K'+str(annualrow))
     setcell('I'+str(annualrow),None)
     for y,c in ANNUAL.items():
-     vals[y]=sum(x['vmd_base_2022']*(1+x['taxa'])**(y-2022) if y<=2026 else x['projeto_2027']*(1+x['taxa'])**(y-2027) for x in rr)
+     vals[y]=sum((x['normal_original_2024']*(1+x['taxa'])**(y-2024) if mode=='shared2024' else x['vmd_base_2022']*(1+x['taxa'])**(y-2022)) if y<=2026 else x['projeto_2027']*(1+x['taxa'])**(y-2027) for x in rr)
      setcell(c+str(annualrow),vals[y]*365,f'{c}{totalrow}*365')
     ad=cells.get('AD'+str(annualrow))
     if ad is not None and ad.find(Q('f')) is not None:setcell('AD'+str(annualrow),sum(vals.values())*365,f'F{annualrow}+SUM(K{annualrow}:AC{annualrow})')
@@ -181,9 +184,9 @@ def export_traffic(original,budget_copy,budget_audit,p,code,mode,approval):
  for h,sr,active,rr in blocks:
   for j,x in enumerate(rr):
    r=x['linha'];c='EFGH'[j]
-   for a,v in [(f'D{r}',x['vmd_base_2022']),(f'K{r}',x['vmd_base_2022']*(1+x['taxa'])**3),(f'L{r}',x['base_2026']),(f'G{r}',x['base_2027']),(f'I{r}',x['projeto_2027']),(f'M{r}',x['projeto_2027']),(c+str(sr+2),x['diferenca_projeto_base_2027'])]:
+   for a,v in [(f'D{r}',x['vmd_base_2022']),(f'K{r}',x['normal_original_2024']*(1+x['taxa']) if mode=='shared2024' else x['vmd_base_2022']*(1+x['taxa'])**3),(f'L{r}',x['base_2026']),(f'G{r}',x['base_2027']),(f'I{r}',x['projeto_2027']),(f'M{r}',x['projeto_2027']),(c+str(sr+2),x['diferenca_projeto_base_2027'])]:
     if not close(new.get(a,0),v):raise ValueError('Falha de conferência de tráfego: '+a)
  with ZipFile(BytesIO(budget_copy)) as bz,ZipFile(BytesIO(result)) as rz:
   if any(bz.read(n)!=rz.read(n) for n in bz.namelist() if n not in (path,'xl/workbook.xml')):raise ValueError('Parte protegida alterada.')
- audit={'versao':VERSION,'status':'TRAFEGO_PRELIMINAR_PARA_CONFERENCIA','projeto':p['project'],'contrato':budget_audit['contrato'],'sha_original':sha(original),'sha_orcamento':sha(budget_copy),'sha_exportado':sha(result),'metodo':mode,'descricao_metodo':MODES[mode],'ano_base':2022,'conclusao':2026,'efeitos':2027,'horizonte':2043,'confirmacoes':approval,'detalhes':detail,'alteracoes':edits,'orcamento':budget_audit,'limites':'A série anual da aba representa Projeto; Base e Projeto completos no CSV. G:J são referência de 2027, não anos adicionais. A diferença Projeto–Base não necessariamente equivale ao tráfego atraído original. Não altera MDB, cronograma ou Quadro Lógico. Validar hipótese com fiscal e recálculo no Excel.'}
+ audit={'versao':'1.5.0' if mode in SHARED_MODES else VERSION,'status':'TRAFEGO_PRELIMINAR_PARA_CONFERENCIA','projeto':p['project'],'contrato':budget_audit['contrato'],'sha_original':sha(original),'sha_orcamento':sha(budget_copy),'sha_exportado':sha(result),'metodo':mode,'descricao_metodo':MODES[mode],'ano_base':2022,'conclusao':2026,'efeitos':2027,'horizonte':2043,'confirmacoes':approval,'detalhes':detail,'alteracoes':edits,'orcamento':budget_audit,'limites':'A série anual da aba representa Projeto; Base e Projeto completos no CSV. G:J são referência de 2027, não anos adicionais. A diferença Projeto–Base não necessariamente equivale ao tráfego atraído original. Não altera MDB, cronograma ou Quadro Lógico. Validar hipótese com fiscal e recálculo no Excel.'}
  return result,audit,detail,series
