@@ -1,1 +1,3 @@
 mdbtools
+default-jdk-headless
+maven

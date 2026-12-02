@@ -3,10 +3,11 @@ import json, csv, io, zipfile
 from core import *
 from budget import get_workbook, prepare_budget, export_budget
 from traffic import MODES, prepare_traffic, load_budget_package, export_traffic
-from improvements import VERSION, show_improvements
+from improvements import show_improvements
+from mdb_writer import VERSION, show_writer
 st.set_page_config(page_title='HDM-4 | Retificação de Estudos',layout='wide')
 st.title('HDM-4 | Retificação de Estudos')
-st.caption(f'v{VERSION} • BNDES 1 • Retificação de orçamento, tráfego e Improvements (plano) — originais protegidos')
+st.caption(f'v{VERSION} • BNDES 1 • Retificação de orçamento, tráfego, Improvements e MDBs (piloto) — originais protegidos')
 code=st.sidebar.selectbox('Projeto',list(PROJECTS),format_func=lambda k:PROJECTS[k]['name'])
 end=st.sidebar.number_input('Novo ano de conclusão',2026,2026,2026,disabled=True)
 st.sidebar.markdown('**Primeiro ano de efeitos: 2027**')
@@ -47,7 +48,7 @@ try:
  rows,missing=reconcile(p,m)
 except KeyError as e: st.error(f'Planilha incompatível com o projeto ativo {PROJECTS[code]["name"]}: campo ou célula {e} ausente. Confira a planilha original e o projeto na barra lateral.');st.stop()
 except Exception as e: st.error(f'Falha na leitura dos insumos: {e}');st.stop()
-t1,t2,t3,t4,t5,t6,t7,t8=st.tabs(['01 • Inventário','02 • Orçamento','03 • Tráfego','04 • Cronograma','05 • Auditoria','06 • Retificar orçamento','07 • Retificar tráfego','08 • Retificar Improvements'])
+t1,t2,t3,t4,t5,t6,t7,t8,t9=st.tabs(['01 • Inventário','02 • Orçamento','03 • Tráfego','04 • Cronograma','05 • Auditoria','06 • Retificar orçamento','07 • Retificar tráfego','08 • Retificar Improvements','09 • Gerar MDBs'])
 with t1:
  st.subheader(p['project']); st.write('Projeto MDB:',p['project_mdb']);st.write('Rede MDB:',p['network_mdb']);st.write('Planilha original:',p['workbook']);st.write('Contrato / medição:',m['contract'],m['measurement'],m['date']);st.write('Quadro Lógico:',ql.name if ql else 'Não anexado — saída futura');st.warning('MDB identificado pelo nome ou seleção manual; cabeçalho verificado, tabelas não inspecionadas nesta versão. Confirme a base original no HDM-4.')
 with t2:
@@ -191,3 +192,6 @@ with t7:
 
 with t8:
  show_improvements(st,data,p,m,code,uploads,scopekey)
+
+with t9:
+ show_writer(st,data,p,m,code,uploads,scopekey)

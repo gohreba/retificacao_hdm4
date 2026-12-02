@@ -1,0 +1,64 @@
+import com.healthmarketscience.jackcess.*;
+import java.io.*;
+import java.nio.file.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.math.*;
+
+// Only operates on a temporary copy; allowlist and exact unique key checks.
+class MdbWriter {
+ static final Map<String,Set<String>> FIELDS=Map.of(
+ "Improves",Set.of("DURATION","FIN_COST","ECON_COST","COSTST_0","COSTST_1","COSTST_2","COSTST_3","COSTST_4"),
+ "Prj_divPeriods",Set.of("START_YEAR"),"Prj_sectPeriodsDiv",Set.of("NEW_AADT"),"Prj_sectPeriodsDivVals",Set.of("COMP"));
+ static final Map<String,Set<String>> KEYS=Map.of(
+ "Improves",Set.of("IMPSTD_ID"),"Prj_divPeriods",Set.of("ANALYSISID","ALTTIVE_ID","DIVPD_ID"),
+ "Prj_sectPeriodsDiv",Set.of("ANALYSISID","ALTTIVE_ID","SEC_ID","DIVPD_ID"),
+ "Prj_sectPeriodsDivVals",Set.of("ANALYSISID","ALTTIVE_ID","SEC_ID","DIVPD_ID","VEH_ID"));
+ static String decode(String s){return new String(Base64.getDecoder().decode(s),StandardCharsets.UTF_8);}
+ static boolean equal(Object a,String b){
+  if(a==null)return b.isEmpty();
+  if(a instanceof Number){try{double x=((Number)a).doubleValue(),y=Double.parseDouble(b);return Math.abs(x-y)<=Math.max(1e-6,Math.max(Math.abs(x),Math.abs(y))*1.5e-7);}catch(NumberFormatException ex){return false;}}
+  return a.toString().equals(b);
+ }
+ static boolean matches(Row row,Map<String,String> key){for(var e:key.entrySet())if(!equal(row.get(e.getKey()),e.getValue()))return false;return true;}
+ static Object convert(Column col,String s){
+  BigDecimal n=new BigDecimal(s);
+  switch(col.getType()){
+   case BYTE:return n.intValueExact();
+   case INT:return n.shortValueExact();
+   case LONG:return n.intValueExact();
+   case FLOAT:float f=n.floatValue();if(!Float.isFinite(f))throw new IllegalArgumentException("Float overflow");return f;
+   case DOUBLE:double d=n.doubleValue();if(!Double.isFinite(d))throw new IllegalArgumentException("Double overflow");return d;
+   case MONEY:case NUMERIC:return n;
+   default:throw new IllegalArgumentException("Tipo numérico não suportado: "+col.getType());
+  }
+ }
+ public static void main(String[] args)throws Exception{
+  if(args.length!=2)throw new IllegalArgumentException("Uso: MDB TSV");
+  try(Database db=DatabaseBuilder.open(new File(args[0]))){
+   for(String line:Files.readAllLines(Path.of(args[1]),StandardCharsets.US_ASCII)){
+    if(line.isBlank())continue;
+    String[] a=Arrays.stream(line.split("\t",-1)).map(MdbWriter::decode).toArray(String[]::new);
+    String action=a[0],table=a[1];int k=Integer.parseInt(a[2]);Map<String,String> key=new LinkedHashMap<>();
+    if(a.length!=3+2*k+3)throw new IllegalArgumentException("Plano inválido");
+    for(int i=0;i<k;i++)key.put(a[3+2*i],a[4+2*i]);
+    String field=a[3+2*k],old=a[4+2*k],value=a[5+2*k];
+    if(!KEYS.containsKey(table)||!KEYS.get(table).equals(key.keySet()))throw new IllegalArgumentException("Tabela/chave não autorizada");
+    if(action.equals("UPDATE")){if(!FIELDS.get(table).contains(field))throw new IllegalArgumentException("Campo não autorizado");}
+    else if(!action.equals("DELETE")||table.equals("Improves")||!key.get("ALTTIVE_ID").equals("0"))throw new IllegalArgumentException("Exclusão não autorizada");
+    Table t=db.getTable(table);if(t==null)throw new IllegalStateException("Tabela ausente");
+    int count=0;for(Row r:t)if(matches(r,key))count++;
+    if(count!=1)throw new IllegalStateException("Chave não única: "+table+key);
+    Cursor c=t.getDefaultCursor();c.reset();boolean done=false;
+    while(c.moveToNextRow()){
+     Row r=c.getCurrentRow();if(!matches(r,key))continue;
+     if(action.equals("DELETE"))c.deleteCurrentRow();
+     else{if(!equal(r.get(field),old))throw new IllegalStateException("Valor anterior divergente: "+table+field);Column col=t.getColumn(field);c.setCurrentRowValue(col,convert(col,value));}
+     done=true;break;
+    }
+    if(!done)throw new IllegalStateException("Registro não localizado");
+   }
+   db.flush();
+  }
+ }
+}

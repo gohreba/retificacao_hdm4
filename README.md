@@ -1,4 +1,24 @@
-# HDM-4 | Retificação de Estudos — v1.2.0
+# ATUALIZAÇÃO v1.4.0 — geração de MDBs em cópias (piloto)
+
+**Escopo de gravação: Pomerode SC-110 VARIAÇÃO VMD.** Águas de Chapecó continua com abas 01–08; a escrita é bloqueada até análise da sua inspeção específica. Não é uma versão homologada para produção.
+
+## Deploy
+Substitua os arquivos do repositório de retificação pelos do ZIP, todos na raiz. `app.py` é a entrada. Novos: `mdb_writer.py`, `MdbWriter.java`, `pom.xml`, `test_mdb_writer.py`. **Atualize `packages.txt`** (`mdbtools`, `default-jdk-headless`, `maven`). Reboot/redeploy, confira v1.4.0. Maven precisa conseguir acessar Maven Central para resolver Jackcess 4.0.7 e dependências. Nenhum arquivo contratual deve ser publicado no GitHub. Se executar localmente no Linux, instale esses pacotes e `pip install -r requirements.txt`.
+
+## Aba 09 — Gerar MDBs
+1. Carregue originais e medição como antes; selecione Pomerode VARIAÇÃO VMD. Na aba 09 anexe ZIP integrado da aba 07, ZIP de plano da aba 08 e ImprovStds original. Não é necessário refazer as etapas anteriores. O plano é reconstruído a partir dos MDBs e orçamento; permite diferença no hash do ZIP integrado por metadados, mas exige mesma planilha e hipótese.
+2. Marque a inspeção. Escolha critério financeiro (padrão: manter FIN_COST zero, como original; opção: preencher se autorizado). Escolha extensão para custo/km (padrão: Excel 11,04 km; opção: conciliar ao comprimento da rede ~11 km). Nenhuma geometria é modificada. A supervisão continua preliminar quando assim consta no pacote.
+3. Confira mapeamento de veículos inferido pelas taxas únicas e confirmado pela composição de 2024: VEH_ID 3 VL, 2 ON, 1 VC1, 0 VC2. Verifique com a frota e fiscal. A alternativa BASE perde a variação de 2024; a taxa de crescimento efetivamente utilizada pelo HDM-4 deve ser conferida no software, pois o mecanismo padrão pode recorrer a outras tabelas. O Projeto usa a hipótese do pacote da aba 07, com NEW_AADT arredondado ao inteiro e COMP em percentuais; GROWTH original permanece. Não alterar os demais períodos ou taxas. 
+4. Confirme quatro itens. Baixe o plano JSON se desejar. Clique em Gerar e verificar MDBs retificados. A gravação é feita em cópias temporárias por Jackcess. O programa relê todas as tabelas de usuário pelo mdbtools e compara registros e colunas, bloqueando o ZIP se houver divergência. Tolerância numérica relativa de 1,5e-7 e absoluta de 1e-6 para campos alterados, por armazenamento em ponto flutuante. A rede é incluída sem alteração, byte a byte. O ZIP inclui auditoria, CSVs e MDBs.
+5. **Não sobrescreva objects.dat, objects.idx, RunData.mdb ou diretórios Recovery.** Faça backup e uma cópia isolada do workspace com HDM-4 fechado. Use a importação de padrões e projeto do próprio HDM-4 na cópia, confirmando a substituição apenas dos itens pretendidos; não importe os padrões numa base compartilhada de produção. Os nomes e IDs originais dos padrões são preservados para manter os vínculos; outras variantes podem usar os mesmos padrões, por isso o isolamento é obrigatório. Confira na interface os custos, unidades, cinco anos 2022–2026, parcelas 20%, tráfego Base e Projeto (2027) e horizonte 2022–2033 antes de simular. Se a interface não permitir importação/substituição segura, interrompa e envie a mensagem/captura.
+6. Envie `SC-110_MDB_retificados_PRELIMINAR.zip` e, após validar a importação, os resultados de simulação. Se a dependência ou gravação falhar, envie a mensagem completa e o JSON de plano. 
+
+## Validação e limites
+12 testes Python aprovados (7 anteriores, 5 do piloto com os CSVs da inspeção fornecida e reconstrução das planilhas originais). Testes de comparação usam tabelas esperadas simuladas, **não** arquivos MDB gravados. Neste ambiente Maven, Jackcess, mdbtools e Streamlit não estão disponíveis; a escrita binária, interface e importação HDM-4 real não foram executadas. A versão implementa o mecanismo de gravação, mas sua primeira execução real deve ser tratada como teste. Não modifica ou converte o banco interno do workspace. Não executa HDM-4. Sem homologação de Águas de Chapecó. Os arquivos de teste privados não integram o ZIP; os cinco testes do piloto são ignorados se os insumos não estiverem ao lado do diretório de código. 
+
+---
+
+# HDM-4 | Retificação de Estudos — v1.4.0
 Piloto BNDES 1: SC-110 VARIAÇÃO VMD e SC-283 SEM RECAPE. Aplicativo independente do programa Gestão HDM-4.
 
 ## Instalação
