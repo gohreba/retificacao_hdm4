@@ -61,6 +61,17 @@ def identify(data,code):
  networks=[n for n in mdb if stem(n).startswith(key) and searchkey(p['variant']) not in stem(n)]
  books=[n for n in inv['xlsx'] if relevant(n) and 'dadosdeprojetohdm' in stem(n) and not stem(n).endswith('v2')]
  return {'project':variants,'network':networks,'workbook':books}
+def is_rundata(name):
+ return searchkey(cleanpath(name).split('/')[-1])=='rundatamdb'
+def validate_role_name(name,code,role):
+ stem=searchkey(cleanpath(name).split('/')[-1].rsplit('.',1)[0])
+ other='SC-283' if code=='SC-110' else 'SC-110'
+ if searchkey(other) in stem or ('aguasdechapeco' in stem if code=='SC-110' else 'pomerode' in stem):
+  raise ValueError(f'Arquivo {role} ({label(name)}) corresponde a outro projeto. Selecione o projeto correto na barra lateral: {PROJECTS[other]["name"]}, ou substitua o arquivo.')
+ if role in ('project','network') and is_rundata(name):
+  raise ValueError('RunData.mdb é um arquivo de processamento, não uma exportação de Project ou Road Network. Anexe o MDB exportado correto.')
+ if role=='project' and ('restaura' in stem or 'projeto' in stem) and searchkey(code) in stem and searchkey(PROJECTS[code]['variant']) not in stem:
+  raise ValueError(f'MDB do projeto não indica a variante esperada: {PROJECTS[code]["name"]}. Confira a exportação original.')
 def load_project(data,code,selection=None,uploads=None):
  p=PROJECTS[code]; uploads=uploads or {}
  with ZipFile(BytesIO(data)) as z:
@@ -73,13 +84,23 @@ def load_project(data,code,selection=None,uploads=None):
    if choice is None and len(candidates[role])==1: choice=candidates[role][0]
    if choice is None: raise ValueError(f'Arquivo {role} ausente ou ambíguo. Selecione ou carregue manualmente.')
    selected[role]=choice; blobs[role]=z.read(choice)
+  for role in roles: validate_role_name(selected[role],code,role)
   if sha(blobs['project'])==sha(blobs['network']): raise ValueError('Projeto e rede devem ser arquivos MDB distintos.')
   for role in ('project','network'):
    if blobs[role][4:19] not in (b'Standard Jet DB', b'Standard ACE DB'): raise ValueError(f'{role}: arquivo não parece ser um banco Access MDB válido.')
    if not norm(selected[role]).endswith('.mdb'): raise ValueError(f'{role}: extensão esperada .mdb.')
   variants=[selected['project']]; networks=[selected['network']]; books=[selected['workbook']]
-  workbook=xlsx_read(blobs['workbook']); b=workbook['orcamento']; t=workbook['taxas de crescimento e vmd']; geom=workbook['caracteristicas das rodovias']
-  length=(b if code=='SC-110' else geom)[p['lengthcell']]
+  workbook=xlsx_read(blobs['workbook'])
+  expected=['orcamento','taxas de crescimento e vmd','caracteristicas das rodovias']
+  absent=[n for n in expected if n not in workbook]
+  if absent: raise ValueError('Planilha Dados de Projeto HDM incompatível: abas ausentes: '+', '.join(absent))
+  b=workbook['orcamento'];
+  if code=='SC-110' and canonical(b.get('B15',''))=='servicos diversos': raise ValueError('Esta planilha já foi retificada. Utilize a planilha original.')
+  t=workbook['taxas de crescimento e vmd']; geom=workbook['caracteristicas das rodovias']
+  source=b if code=='SC-110' else geom
+  length=source.get(p['lengthcell'])
+  if not isinstance(length,(int,float)) or length<=0:
+   raise ValueError(f'Layout incompatível com {p["name"]}: extensão original ausente ou inválida na aba {"Orçamento" if code=="SC-110" else "Características das rodovias"}, célula {p["lengthcell"]}. Confira o projeto da barra lateral e a planilha original. Não será adotada outra extensão automaticamente.')
   budget=[{'celula':f'C{r}','grupo':b[f'B{r}'],'original':b[f'C{r}'],'fator':b[f'E{r}']} for r in range(6,p['endrow']+1)]
   sup=p['suprow']; rates={k:t[f'C{r}'] for k,r in zip(['VL','ON','VC1','VC2'],range(5,9))}; traffic=[]
   for r in range(103,200,4):
@@ -105,8 +126,8 @@ def traffic_preview(rows,end,mode):
   for y in range(a,opening+1):
    veget=v*(1+g)**(y-a); base=veget; proj=veget
    if y==opening:
-    if mode=='absolute': base=normal; proj=normal+attract
-    elif mode=='grow': base=normal*(1+g)**(y-old); proj=(normal+attract)*(1+g)**(y-old)
+    if mode=='absolute': proj=normal+attract
+    elif mode=='grow': proj=(normal+attract)*(1+g)**(y-old)
     else: raise ValueError('Método não aprovado')
    out.append({'secao':r['secao'],'classe':r['classe'],'ano':y,'base_previa':base,'projeto_previa':proj})
  return out
