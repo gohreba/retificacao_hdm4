@@ -27,6 +27,30 @@ def find_value(grid,label):
    if norm(v)==norm(label) and str(r[i+1]).strip():return str(r[i+1]).strip()
  return ''
 
+def scenario_value(block):
+ # Crystal Reports may put the value directly below the empty adjacent cell.
+ values=[]
+ for j,row in enumerate(block):
+  for i,v in enumerate(row):
+   if norm(v)!='sensitivity:':continue
+   same=str(row[i+1]).strip() if i+1<len(row) else ''
+   below=''
+   if not same and j+1<len(block) and i+1<len(block[j+1]):
+    nxt=block[j+1]
+    if all(not str(x).strip() for c,x in enumerate(nxt) if c!=i+1):
+     below=str(nxt[i+1]).strip()
+   values.append(norm(same or below))
+ need(len(values)==1,'Campo Sensitivity ausente ou duplicado no bloco.')
+ return values[0]
+
+def description_key(s):
+ # Specific export encoding difference: Windows-1252 en dash 0x96 in BIFF8.
+ # Do not normalize section IDs, lengths, words, accents or other punctuation.
+ return s.replace('\x96','–')
+
+def descriptions_match(a,b):
+ return a.keys()==b.keys() and all(description_key(a[k])==description_key(b[k]) for k in a)
+
 def parse_grid(grid,kind):
  need(kind in KINDS,'Relatório desconhecido.')
  need(any(norm(KINDS[kind])==norm(v) for r in grid[:15] for v in r),'Título incompatível com '+KINDS[kind])
@@ -42,11 +66,11 @@ def parse_grid(grid,kind):
   block=grid[start:starts[j+1] if j+1<len(starts) else len(grid)]
   sec=find_value(block,'Sect ID:');alt=find_value(block,'Alternative:').upper();length=find_value(block,'Length:');desc=find_value(block,'Section:')
   need(sec and alt in ('BASE','PROJETO') and desc,'Seção/alternativa incompatível.')
-  scenario=norm(find_value(block,'Sensitivity:'));need(scenario in SENSITIVITY,'Cenário de sensibilidade não suportado: '+(scenario or 'ausente')+'. Exporte somente o cenário de referência.');sensitivity.add(scenario)
+  scenario=scenario_value(block);need(scenario in SENSITIVITY,'Cenário de sensibilidade não suportado: '+(scenario or 'ausente')+'. Exporte somente o cenário de referência.');sensitivity.add(scenario)
   need(len(sensitivity)==1,'Cenários de sensibilidade misturados no relatório.')
   need((sec,alt) not in blocks,'Bloco duplicado: '+sec+'/'+alt);blocks.add((sec,alt))
   km=number(length.lower().replace('km','').strip());need(km>0,'Extensão inválida.')
-  need(sec not in lengths or abs(lengths[sec]-km)<1e-8,'Extensão divergente por seção.');lengths[sec]=km;descriptions[sec]=desc
+  need(sec not in lengths or abs(lengths[sec]-km)<1e-8,'Extensão divergente por seção.');need(sec not in descriptions or description_key(descriptions[sec])==description_key(desc),'Descrição divergente por seção.');lengths[sec]=km;descriptions[sec]=desc
   if kind in ('speed','ruc'):
    head=next((r for r in block if CLASSES<=set(str(v).strip().upper() for v in r)),None);need(head is not None,'Cabeçalho veicular ausente.')
    cols={str(v).strip().upper():i for i,v in enumerate(head) if str(v).strip().upper() in CLASSES};need(len(cols)==4,'Categorias inválidas.')
@@ -107,8 +131,8 @@ def compare(original,retified,discount=12):
   need(set(batch)==set(KINDS),'Carregue os quatro tipos de relatório.')
   ref=batch['agency']
   for k,r in batch.items():
-   need(norm(ref['study'])==norm(r['study']) and ref['date']==r['date'] and ref['years']==r['years'] and ref['lengths']==r['lengths'] and ref['descriptions']==r['descriptions'] and ref['sensitivity']==r['sensitivity'],'Relatórios do lote não pertencem à mesma simulação: '+k)
- ref=original['agency'];new=retified['agency'];need(ref['years']==new['years'] and ref['lengths']==new['lengths'] and ref['descriptions']==new['descriptions'],'Horizontes/seções/extensões diferentes; comparação bloqueada.')
+   need(norm(ref['study'])==norm(r['study']) and ref['date']==r['date'] and ref['years']==r['years'] and ref['lengths']==r['lengths'] and descriptions_match(ref['descriptions'],r['descriptions']) and ref['sensitivity']==r['sensitivity'],'Relatórios do lote não pertencem à mesma simulação: '+k)
+ ref=original['agency'];new=retified['agency'];need(norm(ref['study'])==norm(new['study']),'Nomes de estudo diferentes; use relatórios do mesmo projeto/variante.');need(ref['years']==new['years'] and ref['lengths']==new['lengths'] and descriptions_match(ref['descriptions'],new['descriptions']),'Horizontes/seções/extensões diferentes; comparação bloqueada.')
  need(ref['sensitivity']==new['sensitivity'],'Cenários de sensibilidade diferentes entre original e retificado.')
  need(norm(ref['study'])==norm(new['study']),'Nomes de estudo diferentes; use relatórios do mesmo projeto/variante.')
  years=ref['years']; out={}; matched={}
@@ -134,6 +158,7 @@ def compare(original,retified,discount=12):
    a,b=[sumrows([r for r in annual if r['versao']==v and (sec=='TOTAL' or sec==r['secao'])],metric) for v in ('original','retificado')];bysec.append({'secao':sec,'indicador':metric,'original':a,'retificado':b,'delta':b-a})
  summary={r['indicador']:r for r in bysec if r['secao']=='TOTAL'}
  flags=[]
+ if any(r['descriptions']!=ref['descriptions'] for batch in (original,retified) for r in batch.values()):flags.append('Descrições equivalentes após normalização específica do travessão 0x96/Unicode; IDs, extensões e chaves anuais conferidos.')
  from datetime import datetime
  try:
   dates=[datetime.strptime(d.replace('/','-'),'%d-%m-%Y') for d in (ref['date'],new['date'])]
@@ -152,7 +177,7 @@ def compare(original,retified,discount=12):
  ends={r['retificado_fim'] for r in schedule if r['retificado_fim'] is not None}
  if len(ends)>1:flags.append('O último ano com investimento de capital difere entre seções do estudo retificado. Confira o cronograma por seção (não implica erro em todos os estudos).')
  if all(original[k].get('sha256')==retified[k].get('sha256') and original[k].get('sha256') for k in KINDS):flags.append('Os quatro arquivos dos lotes são idênticos.')
- return {'study':ref['study'],'sensitivity':ref['sensitivity'],'versao_comparador':'1.6.6','dates':[ref['date'],new['date']],'years':years,'sections':ref['lengths'],'discount':discount,'annual':annual,'summary':bysec,'matched':matched,'flags':flags,'sources':{v:{k:{'sha256':r.get('sha256'),'date':r['date'],'arquivo':r.get('filename'),'discount_report':r['discount'],'sensitivity':r['sensitivity']} for k,r in batch.items()} for v,batch in [('original',original),('retificado',retified)]}}
+ return {'study':ref['study'],'sensitivity':ref['sensitivity'],'versao_comparador':'1.6.7','dates':[ref['date'],new['date']],'years':years,'sections':ref['lengths'],'discount':discount,'annual':annual,'summary':bysec,'matched':matched,'flags':flags,'sources':{v:{k:{'sha256':r.get('sha256'),'date':r['date'],'arquivo':r.get('filename'),'discount_report':r['discount'],'sensitivity':r['sensitivity'],'descriptions':r['descriptions']} for k,r in batch.items()} for v,batch in [('original',original),('retificado',retified)]}}
 
 def csv_bytes(rows):
  f=io.StringIO();w=csv.DictWriter(f,fieldnames=list(rows[0]),delimiter=';');w.writeheader();w.writerows(rows);return f.getvalue().encode('utf-8-sig')

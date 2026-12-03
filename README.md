@@ -1,4 +1,11 @@
-# HDM-4 | Retificação de Estudos — v1.6.6
+# HDM-4 | Retificação de Estudos — v1.6.7
+
+## v1.6.7 — compatibilidade dos relatórios de comparação
+
+- Reconhece o valor de `Sensitivity:` na mesma linha ou na linha imediatamente seguinte, na coluna adjacente e sem outras células preenchidas. Continua exigindo o cenário de referência em todos os blocos, sem inferir cenários ausentes.
+- Aceita a equivalência específica do travessão U+0096 (exportação antiga em Windows-1252) e U+2013 nas descrições; preserva a comparação de IDs, extensões, anos, alternativas e demais caracteres. A auditoria inclui as descrições de origem e registra essa normalização.
+- Apresenta diagnóstico por arquivo dos oito relatórios, com estudo, data, cenário, horizonte, seções, extensão e eventuais falhas.
+- Teste de regressão: 103 testes e 8 subtestes passaram com os insumos privados disponíveis no ambiente. Os oito XLS de Capinzal foram lidos por inspeção dos registros BIFF e submetidos ao mesmo `parse_grid` e `compare`; não foi possível testar o caminho `xlrd` nem a interface Streamlit neste ambiente. Nenhuma alteração nos motores de retificação nesta versão (apenas identificação de versão e nomes de exportação).
 
 ## v1.6.6 — expansão dos seis perfis inspecionados
 
