@@ -9,11 +9,15 @@ from results import show_results
 from dashboard import VERSION as APP_VERSION
 from catalog import CATALOG
 from onboarding import show_onboarding
+from logical import show_logical
 st.set_page_config(page_title='HDM-4 | Retificação de Estudos',layout='wide')
 st.title('HDM-4 | Retificação de Estudos')
 st.caption(f'v{APP_VERSION} • BNDES 1, 2 e 3 • Retificação e dashboard de resultados • originais protegidos • gravação SC-110 e SC-283 SEM RECAPE')
-if st.sidebar.radio('Modo de trabalho',['Retificar estudos','Comparar resultados'])=='Comparar resultados':
+workmode=st.sidebar.radio('Modo de trabalho',['Retificar estudos','Comparar resultados','Quadros Lógicos Individuais'])
+if workmode=='Comparar resultados':
  show_results(st);st.stop()
+if workmode=='Quadros Lógicos Individuais':
+ show_logical(st);st.stop()
 contract=st.sidebar.selectbox('Contrato BNDES',list(CATALOG))
 code=st.sidebar.selectbox('Projeto',list(CATALOG[contract]),format_func=lambda k:CATALOG[contract][k],key='project_'+contract)
 if code not in PROJECTS:
@@ -57,7 +61,7 @@ try:
  rows,missing=reconcile(p,m)
 except KeyError as e: st.error(f'Planilha incompatível com o projeto ativo {PROJECTS[code]["name"]}: campo ou célula {e} ausente. Confira a planilha original e o projeto na barra lateral.');st.stop()
 except Exception as e: st.error(f'Falha na leitura dos insumos: {e}');st.stop()
-t1,t2,t3,t4,t5,t6,t7,t8,t9,t10=st.tabs(['01 • Inventário','02 • Orçamento','03 • Tráfego','04 • Cronograma','05 • Auditoria','06 • Retificar orçamento','07 • Retificar tráfego','08 • Retificar Improvements','09 • Gerar MDBs','10 • Comparar resultados'])
+t1,t2,t3,t4,t5,t6,t7,t8,t9,t10,t11=st.tabs(['01 • Inventário','02 • Orçamento','03 • Tráfego','04 • Cronograma','05 • Auditoria','06 • Retificar orçamento','07 • Retificar tráfego','08 • Retificar Improvements','09 • Gerar MDBs','10 • Comparar resultados','11 • Quadros Lógicos'])
 with t1:
  st.subheader(p['project']); st.write('Projeto MDB:',p['project_mdb']);st.write('Rede MDB:',p['network_mdb']);st.write('Planilha original:',p['workbook']);st.write('Contrato / medição:',m['contract'],m['measurement'],m['date']);st.write('Quadro Lógico:',ql.name if ql else 'Não anexado — saída futura');st.warning('MDB identificado pelo nome ou seleção manual; cabeçalho verificado, tabelas não inspecionadas nesta versão. Confirme a base original no HDM-4.')
 with t2:
@@ -212,3 +216,6 @@ with t9:
 
 with t10:
  show_results(st,"tab10")
+
+with t11:
+ show_logical(st,"tab11",contract,code,ql.getvalue() if ql else None)

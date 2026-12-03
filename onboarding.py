@@ -32,8 +32,8 @@ def show_onboarding(st,contract,code):
  ql=st.file_uploader('Quadro Lógico (modelo de saída, opcional)',type='xlsx',key='new_ql_'+token)
  if pdf:names['medicao']=pdf.name;blobs['medicao']=pdf.getvalue()
  if ql:names['quadro_logico']=ql.name;blobs['quadro_logico']=ql.getvalue()
- t1,t5,t8,t9=st.tabs(['01 • Inventário','05 • Auditoria','08 • Inspeção MDB','09 • Gerar MDBs'])
- info={'versao':'1.5.4','contrato_bndes':contract,'projeto_codigo':code,'projeto':CATALOG[contract][code],'status':'DIAGNOSTICO_SEM_RETIFICACAO','arquivos':{r:{'nome':names[r],'sha256':sha(b)} for r,b in blobs.items()},'inventario':inv}
+ t1,t5,t8,t9,t11=st.tabs(['01 • Inventário','05 • Auditoria','08 • Inspeção MDB','09 • Gerar MDBs','11 • Quadros Lógicos'])
+ info={'versao':'1.6.0','contrato_bndes':contract,'projeto_codigo':code,'projeto':CATALOG[contract][code],'status':'DIAGNOSTICO_SEM_RETIFICACAO','arquivos':{r:{'nome':names[r],'sha256':sha(b)} for r,b in blobs.items()},'inventario':inv}
  with t1:
   st.write(info['arquivos'])
   if 'planilha' in blobs:
@@ -66,3 +66,7 @@ def show_onboarding(st,contract,code):
     st.download_button('Baixar inspeção MDB (.zip)',export_plan(plan,dbs),file_name=f'aba8_{code}_inspecao_mdb.zip',mime='application/zip',key='new_mdb_'+token)
    except Exception as e:st.error('Inspeção bloqueada: '+str(e))
  with t9:st.warning('A gravação deste projeto será habilitada após inspeção específica dos MDBs e planilhas. Nenhum MDB é alterado neste modo.')
+
+ with t11:
+  from logical import show_logical
+  show_logical(st,"onboard11",contract,code,ql.getvalue() if ql else None)

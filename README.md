@@ -1,3 +1,29 @@
+# HDM-4 | Retificação de Estudos — v1.6.0
+
+## Nova aba 11 — Quadros Lógicos Individuais
+
+A versão 1.6.0 preserva os módulos da v1.5.4 e acrescenta `logical.py` e `test_logical.py`. A aba 11 também está disponível como modo de trabalho independente, sem recarregar o workspace ou executar novamente o HDM-4. O cadastro e o mapeamento de abas individuais cobrem os nove projetos solicitados, nos três modelos de Quadros Lógicos recebidos. Não há consolidação do QL Geral nesta versão.
+
+### Fluxo
+1. Atualize **todos** os arquivos do ZIP no repositório, reinicie o Streamlit e confira v1.6.0. Não publique arquivos contratuais no GitHub.
+2. Selecione `Quadros Lógicos Individuais` na barra lateral (ou aba 11 do projeto). Selecione contrato e projeto.
+3. Anexe o modelo original XLSX do contrato e o ZIP de comparação da aba 10 **da simulação correta**. É possível reutilizar os ZIPs anteriores. O programa verifica os nomes/variantes, rodovia e layout de destino. Confirme alertas e integridade da BASE.
+4. Escolha o ano BASE e ano PROJETO. BNDES 1: modelo original 2021/2024; as simulações disponíveis começam em 2022, por isso a referência histórica 2021 é preservada por padrão. BNDES 2: referência BASE 2023; BNDES 3: 2024. PROJETO: 2027 por padrão, primeiro ano após a conclusão de 2026. O ano de cada valor novo está na auditoria. Não confundir BASE simulada com observação de campo ATUAL.
+5. Anexe o ZIP da aba 07 (projeção preliminar) ou CSV de AADT efetivamente processado e conferido, delimitado por ponto e vírgula, ponto decimal, cabeçalho `secao;classe;ano;vmd_base;vmd_projeto`. Use IDs das seções tal como na aba 10, classes VL/ON/VC1/VC2 e todas as combinações para os anos relevantes. O modelo CSV pode ser baixado na interface. Não estima o AADT por inversão de custos. A conciliação diagnóstica de VOC compara custos agregados do relatório com os reconstruídos pelos pesos, sem alegar que comprova o tráfego.
+6. Confirme VOC ou RUC (VOC + custo do tempo) e 365 dias ou calendário. Critério proposto: volume anual equivalente = soma(VMD*km)/soma(km)*dias; velocidade = veículo-km/veículo-hora; tempo equivalente da rota = 60*extensão/velocidade; custo unitário = soma(VMD*km*custo unitário)/soma(VMD*km). Nos BNDES 2/3, o custo por veículo usa a extensão total da rota. O volume equivalente não representa contagem de veículos únicos; a metodologia deve ser confirmada pelo fiscal.
+7. Opcionalmente, defina o período de manutenção, sem extrapolar o horizonte do relatório. Recurrent + special, sem capital; R$/km: total ou média anual dividido pela extensão; R$ milhões: total/1 milhão; R$/veículo: total/veículos equivalentes acumulados, somente com critério selecionado e tráfego completo. R$/(veíc.dia) permanece pendente até definição metodológica, sem conversão implícita. Se o modelo pedir período pós-obra de 10 ou 20 anos, não considere um horizonte menor como equivalente: revisar período e obter relatórios completos. A definição inclui confirmação de quais custos representam manutenção na variante.
+8. IRI, CO2 e nível de serviço não constam dos quatro relatórios atuais. O CSV opcional de complementos aceita valores externos conferidos, com `celula;valor;unidade;referencia;fonte`; confira os endereços na prévia. Não calcula IRI a partir de velocidade, nem emissões a partir de VOC. Outros indicadores (emprego, população, ISS, extensão, pneus e ATUAL) continuam preservados e não revalidados.
+9. Revise a tabela célula a célula, selecione as propostas e confirme a exportação preliminar. A aba 11 gera `aba11_<projeto>_Quadro_Logico_Individual_PRELIMINAR.xlsx` e ZIP com XLSX, CSV de indicadores/células, auditoria JSON com fontes/hashes, premissas, resultados e pendências. A saída é uma cópia do modelo completo com somente a aba individual selecionada alterada; as demais partes, estilos, fórmulas interabas e QL Geral são mantidas, sem validação de consolidação. Os cabeçalhos modificados indicam prévia parcial; as datas antigas das descrições e células preservadas precisam ser revisadas. Fórmulas de anualização do tipo número*365 são atualizadas de forma rastreada, com cache novo; fórmulas dependentes são protegidas. Abra o Excel para recalcular e conferir. Não substitua o original ou entregue sem validação.
+
+### BNDES 2/3
+O preenchimento está mapeado para os sete projetos novos, mas ainda não foi testado com os resultados efetivos deles. A gravação MDB segue bloqueada para esses projetos até validar os respectivos insumos. No modo Retificar estudos, selecione cada projeto, envie os MDBs originais de Project, Road Network e Improvement Standards, a planilha Dados de Projeto HDM, última medição SICOP e relatório original Annual Agency and User Cost Streams (para cronogramas). Exporte o diagnóstico da aba 05 e inspeção da aba 08. O comparador e a aba 11 funcionam independentemente quando já houver resultados compatíveis. O QL Geral será tratado em etapa própria; há outros projetos nos modelos dos contratos que não integram o escopo de retificação solicitado.
+
+### Validação local
+47 testes automatizados (39 anteriores + 8 novos), com as fixtures privadas disponíveis. Mapeamento conferido nos modelos reais dos três contratos; cálculo e exportação testados com ZIPs reais de Pomerode e Águas de Chapecó. Testes de layouts BNDES 2/3 com dados sintéticos de teste, não resultados desses projetos. Validação da releitura XML e preservação dos demais componentes XLSX. Sem teste de execução na interface Streamlit, recálculo do Excel desktop ou nova gravação binária Jackcess nesta versão. Não foram incluídos arquivos privados no pacote de código. Os valores e critérios continuam preliminares.
+
+---
+## Histórico v1.5.4 e anteriores
+
 # HDM-4 | Retificação de Estudos — v1.5.4
 
 ## Atualização v1.5.4
