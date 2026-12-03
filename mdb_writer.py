@@ -1,4 +1,4 @@
-"""v1.4.0: gravação controlada em cópias Jet, piloto SC-110.
+"""v1.5.2: gravação controlada em cópias Jet, SC-110 e SC-283 SEM RECAPE.
 Nunca altera objetos internos do workspace. Confere todas as tabelas de usuário após gravação.
 """
 from io import BytesIO
@@ -13,7 +13,7 @@ from budget import get_workbook
 from traffic import prepare_traffic, SHARED_MODES
 from improvements import (get_blob, standards_candidates, read_mdb, load_integrated,
  inspect_links, prepare_plan, require, rows, csv_data, num, integer, SLOTS)
-VERSION='1.5.0'
+VERSION='1.5.2'
 PKEY=('ANALYSISID','ALTTIVE_ID','DIVPD_ID')
 DKEY=('ANALYSISID','ALTTIVE_ID','SEC_ID','DIVPD_ID')
 VKEY=(*DKEY,'VEH_ID')
@@ -57,7 +57,16 @@ def build_operations(pj,net,std,plan,ba,pinfo,detail,financial,denominator):
  demand(plan['custos_orcamento']==ba['resultado'],'Orçamento diverge do plano.')
  pr,links,standards=inspect_links(pj,std,net)
  demand(len(pr)==1 and pr[0]==plan['analise_original'],'Configuração original do projeto diverge.')
- demand('pomerode' in norm(pr[0]['NAME']) and 'varia' in norm(pr[0]['NAME']),'Gravação homologável apenas no piloto Pomerode VARIAÇÃO VMD.')
+ name=norm(pr[0]['NAME'])
+ is110='sc-110' in name and 'pomerode' in name and 'varia' in name
+ is283='sc-283' in name and 'aguas de chapeco' in name and 'sem recape' in name
+ demand(is110 or is283,'Variante não habilitada: use SC-110 VARIAÇÃO VMD ou SC-283 SEM RECAPE.')
+ code='SC-110' if is110 else 'SC-283'
+ demand(ba.get('contrato')==('CT-00156/2021' if is110 else 'CT-00039/2021'),'Contrato incompatível com a variante.')
+ demand(pr[0]['START_YEAR']=='2022' and pr[0]['END_YEAR']=='2033','Horizonte original diferente dos projetos inspecionados.')
+ if is283:demand(pinfo['metodo'] in SHARED_MODES,'SC-283 exige hipótese de tráfego com efeitos externos em ambas as alternativas.')
+ expected_links={'S1':'7','S2':'8'} if is110 else {'S1':'2',"S1'":'5','S2':'3','S3':'3',"S3'":'4'}
+ nsec=len(expected_links)
  demand(plan['conclusao']==2026 and plan['efeitos']==2027,'Cronograma incompatível.')
  configs={}; chosen=[]
  for s in plan['padroes']:
@@ -67,11 +76,14 @@ def build_operations(pj,net,std,plan,ba,pinfo,detail,financial,denominator):
  rebuilt=prepare_plan(pj,std,net,chosen,configs,ba,pinfo)
  demand(rebuilt['alteracoes_propostas']==plan['alteracoes_propostas'],'Plano não coincide com reconstrução dos registros.')
  demand(set(chosen)=={tuple(l['chave']) for l in links} and all(l['alternativa']=='PROJETO' and len(l['padroes'])==1 for l in links),'Piloto exige todos os vínculos de obra, exclusivamente Projeto.')
- demand(len(links)==2 and len(configs)==2,'Esperados dois padrões distintos no piloto.')
+ demand(len(links)==nsec and len(configs)==len(set(expected_links.values())) and {l['secao']:l['padroes'][0] for l in links}==expected_links and set(configs)==set(expected_links.values()),'Vínculos/padrões diferentes da variante inspecionada.')
  # Match section IDs, not descriptions or row positions.
  sections=require(net,'SECTIONS',('SECT_ID','LENGTH')); lengths={r['SECT_ID']:num(r['LENGTH'],'LENGTH') for r in sections}
  demand(len(lengths)==len(sections) and set(lengths)=={l['secao'] for l in links},'Seções da rede não conciliam com intervenções.')
  length=sum(lengths.values()); demand(length>0,'Extensão inválida.')
+ if is283:
+  expected_lengths={'S1':2.4,"S1'":1.3,'S2':4.3,'S3':5.53,"S3'":6.37}
+  demand(all(same_num(lengths[k],v) for k,v in expected_lengths.items()),'Extensões da SC-283 divergem da inspeção validada.')
  b=ba['resultado']; denom=num(b['extensao_original_km'],'Extensão Excel') if denominator=='excel' else length
  fin=num(b['global_financeiro'],'Global financeiro')/denom; eco=num(b['global_economico'],'Global econômico')/denom
  ops=[]
@@ -100,7 +112,7 @@ def build_operations(pj,net,std,plan,ba,pinfo,detail,financial,denominator):
   if table not in ('Prj_divPeriods','Prj_sectPeriodsDiv','Prj_sectPeriodsDivVals') and 'DIVPD_ID' in t['columns'] and t['rows']:
    raise ValueError('Dependência adicional de período de variação: '+table)
  demand(len(periods)==2 and all(r['START_YEAR']=='2024' and norm(r['DESC'])=='obra' for r in periods),'Períodos adicionais ou diferentes do piloto: não gravar.')
- demand(len(divs)==4 and len(vals)==16 and len(sel)==2,'Cardinalidade do tráfego diferente do piloto.')
+ demand(len(divs)==2*nsec and len(vals)==8*nsec and len(sel)==nsec and {r['SECTION_ID'] for r in sel}==set(expected_links),'Cardinalidade do tráfego diferente da variante inspecionada.')
  def for_alt(r,a):return all(r[k]==a[k] for k in ('ANALYSISID','ALTTIVE_ID'))
  def match(r,key):return all(r.get(k)==v for k,v in key.items())
  base=amap['base']; proj=amap['projeto']
@@ -172,8 +184,8 @@ def build_operations(pj,net,std,plan,ba,pinfo,detail,financial,denominator):
   if mode=='shared2027':record('BASE',2027,bd,bm,{r['classe']:num(r['base_2027'],'VMD Base') for r in rr})
   record('PROJETO',2027,d,mapped,{r['classe']:num(r['projeto_2027'],'VMD Projeto') for r in rr},add=mode=='shared2024',period='1')
   seen.update((section,r['classe']) for r in rr)
- demand(len(seen)==len(detail)==8,'Nem todos os registros de tráfego foram abrangidos.')
- return ops,{'versao':VERSION,'status':'PRELIMINAR_TESTE_ISOLADO','criterio_financeiro':financial,'denominador':denominator,'extensao_rede_km':float(length),'extensao_calculo_km':float(denom),'custo_financeiro_unitario_orcamento':float(fin),'custo_financeiro_unitario_mdb':float(fin) if financial=='fill' else 0,'custo_economico_unitario':float(eco),'custo_economico_aplicado_rede':float(eco*length),'trafego':traffic,'metodo_trafego':mode,'ano_demais_obras':2024 if mode=='shared2024' else 2027 if mode=='shared2027' else None,'pacote_integrado':pinfo,'analise_original':pr[0],'pendencias':['Validar hipótese de tráfego com fiscal','Confirmar supervisão e referência monetária','Conferir taxas e períodos efetivos de ambas alternativas no HDM-4','Conferir unidade dos custos e execução 2022–2026 na interface HDM-4','Usar workspace isolado: outros projetos podem compartilhar os padrões','Importar e executar HDM-4 para validar os resultados']}
+ demand(len(seen)==len(detail)==4*nsec,'Nem todos os registros de tráfego foram abrangidos.')
+ return ops,{'versao':VERSION,'projeto_codigo':code,'status':'PRELIMINAR_TESTE_ISOLADO','criterio_financeiro':financial,'denominador':denominator,'extensao_rede_km':float(length),'extensao_calculo_km':float(denom),'custo_financeiro_unitario_orcamento':float(fin),'custo_financeiro_unitario_mdb':float(fin) if financial=='fill' else 0,'custo_economico_unitario':float(eco),'custo_economico_aplicado_rede':float(eco*length),'custo_economico_global_orcamento':b['global_economico'],'diferenca_investimento_rede_orcamento':float(eco*length-num(b['global_economico'],'Global econômico')),'extensao_excel_km':b['extensao_original_km'],'extensao_sicop_km':b['extensao_sicop_km'],'alocacao_por_secao':[{'secao':sec,'padrao_id':expected_links[sec],'extensao_km':float(km),'custo_economico_total':float(eco*km),'custo_financeiro_mdb_total':float(fin*km) if financial=='fill' else 0} for sec,km in lengths.items()],'trafego':traffic,'metodo_trafego':mode,'ano_demais_obras':2024 if mode=='shared2024' else 2027 if mode=='shared2027' else None,'pacote_integrado':pinfo,'analise_original':pr[0],'pendencias':['Validar hipótese de tráfego com fiscal','Confirmar supervisão e referência monetária','Conferir taxas e períodos efetivos de ambas alternativas no HDM-4','Conferir unidade dos custos e execução 2022–2026 na interface HDM-4','Usar workspace isolado: outros projetos podem compartilhar os padrões','Importar e executar HDM-4 para validar os resultados']+(['Medição 022 de 31/03/2023 não indicada como final; obter medição final ou validação formal do escopo','AP6 do Excel exclui S3 de linha prima (W6); conferir denominador e abrangência da obra','Manutenção Fresa permanece inalterada: conferir seu custo e possível sobreposição ao orçamento','Descrições de S3 e S3 de linha prima divergem entre Excel e MDB; associação por ID, confirmar na interface'] if is283 else [])}
 
 def apply_expected(db,ops):
  from copy import deepcopy
@@ -231,8 +243,8 @@ def write_copy(blob,ops):
 
 def show_writer(st,data,p,m,code,uploads,scopekey):
  st.subheader('09 — Gerar MDBs retificados | '+p['project'])
- st.warning('Piloto Pomerode. Gera cópias para testes em workspace isolado. Não substitui objects.dat, não grava na base original nem executa o HDM-4. Não importar em workspace compartilhado.')
- if code!='SC-110':st.info('Águas de Chapecó: gravação bloqueada até validação específica da inspeção e dos vínculos da variante SEM RECAPE. As abas 01–08 continuam disponíveis.');return
+ st.warning('BNDES 1 — cópias para testes em workspace isolado. Não substitui objects.dat, não grava na base original nem executa o HDM-4. Não importar em workspace compartilhado. Antes de importar, confira intl.cpl: símbolo decimal ponto (.) e agrupamento vírgula (,).')
+ if code not in ('SC-110','SC-283'):st.info('Variante ainda não habilitada.');return
  try:
   ip=st.file_uploader('Pacote integrado da aba 07 (.zip)',type='zip',key='write_int_'+scopekey)
   pp=st.file_uploader('Plano da aba 08 (.zip)',type='zip',key='write_plan_'+scopekey)
@@ -254,16 +266,26 @@ def show_writer(st,data,p,m,code,uploads,scopekey):
   if ta['metodo'] not in SHARED_MODES:st.error('Pacote legado: para evitar excluir os efeitos externos da Base, gere novo pacote na aba 07 com uma das duas hipóteses de demais obras e novo plano na aba 08.');return
   _,detail,_=prepare_traffic(original,p,code,ta['metodo'])
   f=st.radio('Custo financeiro FIN_COST',['preserve','fill'],format_func=lambda v:'Manter zero — convenção original' if v=='preserve' else 'Preencher custo financeiro global/km',key='write_fin_'+token)
-  d=st.radio('Denominador para custos unitários',['excel','network'],format_func=lambda v:'Preservar extensão do Excel (11,04 km)' if v=='excel' else 'Conciliar investimento total à extensão da rede (aprox. 11 km)',key='write_den_'+token)
+  network_km=sum(float(r['LENGTH']) for r in require(net,'SECTIONS',('SECT_ID','LENGTH')))
+  excel_km=ba['resultado']['extensao_original_km']
+  if code=='SC-283':
+   st.warning('SC-283: AP6 da planilha original soma 13,53 km e exclui W6 (S3′, 6,37 km). A rede inclui 19,90 km e a medição abrange 19,98 km. Recomenda-se, para teste de orçamento global em todas as cinco seções, conciliar à rede. A planilha da aba 07 ainda conserva sua fórmula original; não confundir os custos unitários.')
+   st.warning('A medição 022 fornecida é de 31/03/2023 e não está identificada como final. Custos de supervisão provisórios e abrangência da medição precisam de validação. Manutenção Fresa preservada. Confirme também a identificação de S3/S3′ pelas descrições divergentes.')
+  d=st.radio('Denominador para custos unitários',['excel','network'],index=1 if code=='SC-283' else 0,format_func=lambda v:(f'Preservar extensão do Excel ({excel_km:.2f} km)' if v=='excel' else f'Conciliar investimento total à extensão da rede ({network_km:.2f} km)').replace('.',','),key='write_den_'+token)
   ops,audit=build_operations(pj,net,std,plan,ba,pinfo,detail,f,d)
-  st.write('Hipótese:',ta['descricao_metodo']);st.write('Custos e extensão:',{k:v for k,v in audit.items() if k.startswith(('custo','extensao'))})
+  st.write('Hipótese:',ta['descricao_metodo']);st.write('Custos e extensão:',{k:v for k,v in audit.items() if k.startswith(('custo','extensao','diferenca'))})
+  st.caption('Alocação dos custos de capital por seção (sem custos de manutenção).')
+  st.dataframe(audit['alocacao_por_secao'],hide_index=True,use_container_width=True)
+  if code=='SC-283' and d=='excel':st.warning('Usar 13,53 km para distribuir custos sobre 19,90 km aumenta o investimento aplicado em aproximadamente 47%. Somente para teste diagnóstico, não para entrega.')
   st.dataframe(audit['trafego'],hide_index=True,use_container_width=True)
   st.dataframe([{**o,'key':str(o['key'])} for o in ops],hide_index=True,use_container_width=True)
   st.warning('Efeitos das demais obras presentes nas duas alternativas. Confira a data acordada com o fiscal, o VMD e as taxas efetivas na interface do HDM-4. Mapeamento VEH_ID inferido pelas quatro taxas distintas e conferido pela composição original; valide na frota.')
   ck=token+'_'+f+'_'+d
   checks=[st.checkbox(t,key='write_check_'+str(i)+'_'+ck) for i,t in enumerate(['Conferi o ano das demais obras, hipótese de tráfego, categorias VEH_ID, volumes e composição.','Conferi unidade, início original, custos e denominador. Reconheço supervisão provisória.','Usarei exclusivamente uma cópia isolada do workspace e preservarei os originais.','Autorizo gravar somente as cópias para teste preliminar e conferir a importação no HDM-4.'])]
+  if code=='SC-283':
+   checks.append(st.checkbox('Reconheço que a medição de 2023 não comprova o custo final de 2026, que o escopo e o denominador precisam de validação e que S3/S3′ foram associados por ID. Autorizo apenas teste preliminar.',key='write_scope_283_'+ck))
   if not all(checks):return
-  st.download_button('Baixar plano conferido (JSON — sem MDB)',json.dumps({**audit,'operacoes':ops,'sha_originais':{'projeto':sha(pb),'rede':sha(nb),'padroes':sha(sb)}},ensure_ascii=False,indent=2),file_name=code+'_plano_mdb_PRELIMINAR.json',mime='application/json',key='write_plan_download_'+ck)
+  st.download_button('Baixar plano conferido (JSON — sem MDB)',json.dumps({**audit,'operacoes':ops,'sha_originais':{'projeto':sha(pb),'rede':sha(nb),'padroes':sha(sb)}},ensure_ascii=False,indent=2),file_name=f'{code}_v{VERSION}_{ta["metodo"]}_{f}_{d}_plano_mdb_PRELIMINAR.json',mime='application/json',key='write_plan_download_'+ck)
   if st.button('Gerar e verificar MDBs retificados',key='write_go_'+ck):
    st.session_state.pop('_writer_output',None)
    with st.spinner('Gravando cópias e relendo todas as tabelas…'):
@@ -274,10 +296,10 @@ def show_writer(st,data,p,m,code,uploads,scopekey):
     out=BytesIO()
     with ZipFile(out,'w',ZIP_DEFLATED) as z:
      z.writestr('MDB/'+cleanpath(pn).rsplit('/',1)[-1],out_blobs['projeto']);z.writestr('MDB/ImprovStds.mdb',out_blobs['padroes']);z.writestr('MDB/'+cleanpath(nn).rsplit('/',1)[-1],nb)
-     z.writestr('auditoria_mdb.json',json.dumps(audit,ensure_ascii=False,indent=2));z.writestr('trafego_mdb_periodos.csv',csv_data(audit['trafego']));z.writestr('alteracoes_mdb.csv',csv_data([{**o,'key':json.dumps(o['key'])} for o in ops],['role','table','key','action','field','old','new']));z.writestr('LEIA-ME.txt','PRELIMINAR. Use uma cópia isolada do workspace HDM-4, com o programa fechado durante a cópia. Importe padrões e projeto pelos comandos próprios do HDM-4; não substitua objects.dat, objects.idx ou RunData.mdb. Rede original incluída para conferência. Confira duração, parcelas, custo, tráfego e horizonte na interface antes de simular. Não use os resultados como finais sem validação do fiscal.')
+     z.writestr('alocacao_custos_por_secao.csv',csv_data(audit['alocacao_por_secao']));z.writestr('auditoria_mdb.json',json.dumps(audit,ensure_ascii=False,indent=2));z.writestr('trafego_mdb_periodos.csv',csv_data(audit['trafego']));z.writestr('alteracoes_mdb.csv',csv_data([{**o,'key':json.dumps(o['key'])} for o in ops],['role','table','key','action','field','old','new']));z.writestr('LEIA-ME.txt','PRELIMINAR. Use uma cópia isolada do workspace HDM-4, com o programa fechado durante a cópia. Importe padrões e projeto pelos comandos próprios do HDM-4; não substitua objects.dat, objects.idx ou RunData.mdb. Rede original incluída para conferência. Antes de importar, confira o separador decimal ponto (.) no intl.cpl do Windows. Confira duração, parcelas, custo, tráfego e horizonte na interface antes de simular. SC-283: verificar medição final, supervisão, extensão, escopo e manutenção Fresa; a planilha integrada conserva a fórmula AP6 original. Não use os resultados como finais sem validação do fiscal.')
     st.session_state['_writer_output']=(ck,out.getvalue())
   saved=st.session_state.get('_writer_output')
   if saved and saved[0]==ck:
    st.success('Cópias geradas e verificadas por releitura. A execução no HDM-4 ainda precisa ser validada.')
-   st.download_button('Baixar MDBs retificados e auditoria (.zip)',saved[1],file_name=code+'_MDB_retificados_PRELIMINAR.zip',mime='application/zip',key='write_download_'+ck)
+   st.download_button('Baixar MDBs retificados e auditoria (.zip)',saved[1],file_name=f'{code}_v{VERSION}_{ta["metodo"]}_{f}_{d}_MDB_retificados_PRELIMINAR.zip',mime='application/zip',key='write_download_'+ck)
  except Exception as e:st.error('Geração bloqueada: '+str(e))
