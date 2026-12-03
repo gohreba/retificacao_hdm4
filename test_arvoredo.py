@@ -39,9 +39,34 @@ class ArvoredoTests(unittest.TestCase):
   self.assertEqual(sum(o['table']=='Prj_sectOptMaint' for o in ops),3)
   for role in ('projeto','padroes'):
    subset=[o for o in ops if o['role']==role];self.assertTrue(verify_database(self.dbs[role],apply_expected(self.dbs[role],subset),subset))
- def test_reject_changed_hash(self):
-  d=copy.deepcopy(self.dbs);d['projeto']['sha256']='x'
-  with self.assertRaises(ValueError):traffic_plan(d,self.w,'mdb')
+ def test_accept_reexport_same_content(self):
+  d=copy.deepcopy(self.dbs);d['projeto']['sha256']='x';d['projeto']['tables']['Prj_divPeriods']['rows'].reverse()
+  self.assertEqual(traffic_plan(d,self.w,'mdb')[2],traffic_plan(self.dbs,self.w,'mdb')[2])
+ def test_reject_changed_content(self):
+  d=copy.deepcopy(self.dbs);d['projeto']['sha256']='x';d['projeto']['tables']['Prj_sectPeriodsDiv']['rows'][0]['NEW_AADT']='999999'
+  with self.assertRaisesRegex(ValueError,'MDB projeto'):traffic_plan(d,self.w,'mdb')
+ def test_budget_independent_from_report_and_mdb(self):
+  blobs={'planilha':b'reexported workbook','medicao':b'new measurement'}
+  p=validate_budget_inputs(blobs,self.w,self.m,True)
+  self.assertEqual(p['hashes']['workbook'],sha(blobs['planilha']))
+  self.assertAlmostEqual(prepare_budget(p,self.m,CODE)[1]['global_economico'],self.summary['global_economico'])
+ def test_new_measurement(self):
+  m=copy.deepcopy(self.m);m['rows'][0]['acumulado']+=1000;m['total']+=1000;m['sha256']='new measurement'
+  p=validate_budget_inputs({'planilha':b'x','medicao':b'y'},self.w,m,True)
+  self.assertGreater(prepare_budget(p,m,CODE)[1]['global_economico'],self.summary['global_economico'])
+ def test_bad_contract_and_missing_confirmation(self):
+  blobs={'planilha':b'x','medicao':b'y'}
+  with self.assertRaisesRegex(ValueError,'Confirme'):validate_budget_inputs(blobs,self.w,self.m,False)
+  m=copy.deepcopy(self.m);m['contract']='CT-00039/2021'
+  with self.assertRaisesRegex(ValueError,'Contrato'):validate_budget_inputs(blobs,self.w,m,True)
+ def test_bad_layout(self):
+  w=copy.deepcopy(self.w);w['orcamento']['B6']='Outro grupo'
+  with self.assertRaisesRegex(ValueError,'Grupos'):budget_profile(w,self.m)
+ def test_bad_report(self):
+  report={'years':list(range(2023,2036)),'lengths':{k:float(v) for k,v in LENGTHS.items()},'sensitivity':'base sensitivity scenario'}
+  schedule=[{'secao':s,'inicio_capital':a,'fim_capital':2025} for s,a in [('S1',2024),('S2',2023),("S2'",2023)]]
+  validate_schedule(report,schedule);schedule[0]['inicio_capital']=2023
+  with self.assertRaisesRegex(ValueError,'Cronograma original'):validate_schedule(report,schedule)
  def test_reject_ambiguous_start(self):
   with self.assertRaises(ValueError):improvement_plan(self.dbs,self.summary,{'0':2024,'1':2023,'2':2023,'3':2024},'postergar')
  def test_unified_tabs(self):

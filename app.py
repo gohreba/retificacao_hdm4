@@ -2,6 +2,7 @@ import streamlit as st
 import json, csv, io, zipfile
 from core import *
 from budget import get_workbook, prepare_budget, export_budget
+from budget_ui import show_budget_diagnostic, show_budget_retification, brl
 from traffic import MODES, SHARED_MODES, prepare_traffic, load_budget_package, export_traffic
 from improvements import show_improvements
 from mdb_writer import VERSION, show_writer
@@ -11,6 +12,7 @@ from catalog import CATALOG
 from onboarding import show_onboarding, original_schedule
 from workspace_ui import show_workspace, TAB_LABELS
 from logical import show_logical
+from workflow_ui import show_traffic_series, show_schedule_header, show_schedule_evidence
 st.set_page_config(page_title='HDM-4 | Retificação de Estudos',layout='wide')
 st.title('HDM-4 | Retificação de Estudos')
 st.caption(f'v{APP_VERSION} • BNDES 1, 2 e 3 • Retificação e dashboard de resultados • originais protegidos • 11 abas • perfis de gravação validados/condicionados')
@@ -44,15 +46,9 @@ except Exception as e: st.error(f'Falha na leitura dos insumos: {e}');st.stop()
 with t1:
  st.subheader(p['project']); st.write('Projeto MDB:',p['project_mdb']);st.write('Rede MDB:',p['network_mdb']);st.write('Planilha original:',p['workbook']);st.write('Contrato / medição:',m['contract'],m['measurement'],m['date']);st.write('Quadro Lógico:',ql.name if ql else 'Não anexado — saída futura');st.warning('MDB identificado pelo nome ou seleção manual; cabeçalho verificado, tabelas não inspecionadas nesta versão. Confirme a base original no HDM-4.')
 with t2:
- x,y=st.columns(2);x.metric('Acumulado da obra',f'R$ {m["total"]:,.2f}');y.metric('Orçamento original da obra',f'R$ {sum(r["original"] for r in p["budget"]):,.2f}')
- st.dataframe(rows,use_container_width=True,hide_index=True)
- if missing:st.warning('Grupos originais sem correspondência: '+str(missing))
- if any(r['original'] is None for r in rows):st.warning('Há grupo novo sem célula equivalente. Não será descartado ou incorporado automaticamente.')
- st.write('Extensão original do cálculo:',round(p['length'],3),'km | SICOP:',m['length'],'km')
- if abs(p['length']-m['length'])>.001:st.warning('Extensões divergentes. Confirme a abrangência do contrato e da rede; extensão original preservada na prévia.')
- if not m['final']:st.warning('Relatório sem indicação MEDIÇÃO FINAL. Confirme encerramento e existência de outros contratos.')
- st.write('Supervisão original:',p['supervision_original'],'| fator:',p['supervision_factor']);st.info('A medição de obra não substitui a medição de supervisão. Custos globais finais permanecem pendentes.')
+ budget_valid=show_budget_diagnostic(st,p,m,code)
 with t3:
+ st.subheader('Diagnóstico do tráfego')
  st.dataframe(p['traffic'],use_container_width=True,hide_index=True)
  st.caption('Valores em cache da planilha original, incluindo ano-base do quadro de tráfego (não necessariamente ano-base interno do MDB).')
  mode=st.selectbox('Hipótese de transferência para 2027 — prévia não aprovada',[None,*SHARED_MODES],format_func=lambda v:SHARED_MODES[v] if v else 'Não definida',key='preview_'+code+'_'+p['hashes']['workbook'])
@@ -65,17 +61,16 @@ with t3:
  st.warning('As demais obras devem estar presentes nas duas alternativas. Confirme com o fiscal se seu efeito começa em 2024 ou 2027. A hipótese definitiva é escolhida na aba 07.')
 
 with t4:
- st.write('Ano de conclusão: 2026 | início dos efeitos: 2027')
+ show_schedule_header(st)
  start=st.text_input('Ano original de início do Improvement (consultar no HDM-4)',value='')
  sched=[]
  if start:
   try:sched=schedule(int(start),end);st.dataframe(sched,hide_index=True,use_container_width=True)
   except ValueError:st.error('Informe um ano de início válido, não posterior a 2026.')
- st.caption('Distribuição uniforme, com ajuste residual para totalizar 100%. Ano do contrato SICOP não é assumido como ano do Improvement.')
  if ctx['report']:
   try:
    from results import parse_xls
-   st.dataframe(original_schedule(parse_xls(ctx['report'].getvalue(),'agency'),code),hide_index=True,use_container_width=True)
+   show_schedule_evidence(st,original_schedule(parse_xls(ctx['report'].getvalue(),'agency'),code))
   except Exception as e:st.warning('Relatório original não validado: '+str(e))
 with t5:
  st.warning('Pacote de diagnóstico, não base HDM-4 retificada. Nenhum MDB ou XLSX original será alterado.')
@@ -88,49 +83,11 @@ with t5:
   out.writestr('diagnostico.json',json.dumps(report,ensure_ascii=False,indent=2));out.writestr('orcamento.csv',csv_bytes(rows));out.writestr('trafego_original.csv',csv_bytes(p['traffic']));out.writestr('trafego_previa.csv',csv_bytes(traffic));out.writestr('cronograma_previa.csv',csv_bytes(sched))
  st.download_button('Baixar diagnóstico e memória de cálculo',buf.getvalue(),file_name='aba5_'+code+'_diagnostico.zip',mime='application/zip')
 
+scopekey=code+'_'+p['hashes']['workbook']+'_'+m['sha256']
 budget_ready=None
 with t6:
- st.subheader('Retificação do orçamento — '+p['project'])
- st.info('Gera uma cópia do Excel original com a aba Orçamento atualizada. Não altera tráfego, Improvements, MDBs ou Quadros Lógicos. Utilize apenas as planilhas originais como entrada.')
- def brl(v):return 'R$ '+f'{v:,.2f}'.replace(',','_').replace('.',',').replace('_','.')
- scopekey=code+'_'+p['hashes']['workbook']+'_'+m['sha256']
- st.write('Contrato:',m['contract'],'| Medição:',m['measurement'],'| Data:',m['date'])
- st.write('Extensão de cálculo preservada:',round(p['length'],3),'km | Extensão SICOP:',m['length'],'km')
- if not m['final']:st.warning('Medição não identificada como final. Mesmo após confirmação, a exportação será preliminar. Confirme se não existem outros contratos ou valores referentes à variante SEM RECAPE.')
- if abs(p['length']-m['length'])>.001:st.warning('A extensão do SICOP é diferente da extensão modelada. Nenhuma alteração de extensão será efetuada. Valide se o custo acumulado é integralmente aplicável ao trecho modelado.')
- scope=st.checkbox('Confirmo que o valor acumulado desta medição se aplica à variante e à extensão original da modelagem, para a finalidade desta retificação.',key='scope_'+scopekey)
- ref=st.checkbox('Confirmo que a referência monetária dos valores acumulados é compatível com os fatores da planilha original (sem somar reajustes automaticamente).',key='ref_'+scopekey)
- if code=='SC-110':
-  st.write('Serviços Diversos: será criada linha própria 15; o total passa à linha 16, sem deslocar a supervisão. Fator de referência proposto: 1,00, sujeito à sua confirmação.')
- mapping=st.checkbox('Aprovo a correspondência dos grupos e os fatores de referência financeira apresentados abaixo, inclusive eventual grupo novo.',key='map_'+scopekey)
- mode_sup=st.radio('Tratamento da supervisão',['Manter valor original — provisório','Informar valor acumulado medido'],key='supmode_'+scopekey)
- sup=None; fonte=''; sup_ok=True
- if mode_sup.startswith('Informar'):
-  sup=st.number_input('Valor acumulado de supervisão (R$), antes do fator original',min_value=0.0,value=float(p['supervision_original']),step=100.0,format='%.2f',key='supval_'+scopekey)
-  fonte=st.text_input('Fonte: contrato, medição e data da supervisão',key='supsource_'+scopekey)
-  sup_ok=bool(fonte.strip())
- else:st.warning('A supervisão original permanece provisória. O custo global não será considerado definitivo.')
- try:
-  mapped,summary=prepare_budget(p,m,code,sup)
-  st.dataframe([{k:r[k] for k in ['codigo','grupo','original','acumulado','destino','fator_aplicado','financeiro']} for r in mapped],hide_index=True,use_container_width=True)
-  st.caption(('Para Pomerode, C15 é a nova linha de Serviços Diversos, não o total. ' if code=='SC-110' else '')+'Os valores unitários usam a extensão original.')
-  st.table([{'Indicador':k,'Valor':brl(summary[v])} for k,v in [('Custo financeiro da obra','obra_financeiro'),('Custo financeiro da obra por km','obra_financeiro_km'),('Custo econômico da obra por km','obra_economico_km'),('Supervisão na referência HDM','supervisao_financeiro'),('Custo financeiro global','global_financeiro'),('Custo financeiro global por km','global_financeiro_km'),('Custo econômico global','global_economico'),('Custo econômico global por km','global_economico_km')]])
-  st.caption('Fator econômico original: 80%. Fator de supervisão original: '+f"{summary['supervisao_fator']:.9f}")
-  exportok=st.checkbox('Autorizo a geração de uma cópia para conferência, sem substituir nenhum arquivo original. Reconheço as pendências apresentadas.',key='exp_'+scopekey)
-  if scope and ref and mapping and exportok and sup_ok:
-   original=get_workbook(data,p,uploads)
-   result,audit=export_budget(original,p,m,code,sup,{'escopo':scope,'referencia_monetaria':ref,'mapeamento':mapping,'exportacao':exportok,'fonte_supervisao':fonte or 'Valor original provisório'})
-   is_pre=audit['status']=='ORCAMENTO_PRELIMINAR'
-   suffix='PRELIMINAR' if is_pre else 'PARA_CONFERENCIA'
-   name=f'{code}_Dados_de_Projeto_HDM_Orcamento_{suffix}.xlsx'
-   st.success('Cópia gerada e totais conciliados. Abra no Excel, confira as fórmulas e salve após o recálculo.')
-   st.download_button('Baixar planilha de orçamento retificada (.xlsx)',result,file_name="aba6_"+name,mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',key='xlsx_'+scopekey)
-   package=io.BytesIO()
-   with zipfile.ZipFile(package,'w',zipfile.ZIP_DEFLATED) as output:
-    output.writestr(name,result);output.writestr('auditoria_orcamento.json',json.dumps(audit,ensure_ascii=False,indent=2));output.writestr('grupos_retificados.csv',csv_bytes(mapped))
-   st.download_button('Baixar pacote de retificação do orçamento (.zip)',package.getvalue(),file_name=f'aba6_{code}_orcamento_{suffix}.zip',mime='application/zip',key='package_'+scopekey)
-  else:st.info('A exportação exige as quatro confirmações e, se informada supervisão medida, sua fonte documental.')
- except Exception as e:st.error('Não foi possível preparar/exportar o orçamento: '+str(e))
+ prepared=show_budget_retification(st,p,m,code,get_workbook(data,p,uploads),scopekey,() if budget_valid else ('Conciliação do orçamento não aprovada na aba 02.',))
+ if prepared:budget_ready=prepared[:3]
 
 with t7:
  st.subheader('Retificação das taxas de crescimento e VMD — '+p['project'])
@@ -158,17 +115,7 @@ with t7:
   if chosen_method:
    blocks,tdetail,tseries=prepare_traffic(original,p,code,chosen_method,end)
    st.dataframe([{k:v for k,v in r.items() if k!='linha'} for r in tdetail],hide_index=True,use_container_width=True)
-   sections=list(dict.fromkeys(r['secao'] for r in tdetail))
-   section=st.selectbox('Seção para gráfico',sections,key='traf_section_'+scopekey)
-   cls=st.selectbox('Categoria para gráfico',['Todas','VL','ON','VC1','VC2'],key='traf_class_'+scopekey)
-   chart=[]
-   for year in range(2022,2044):
-    rr=[r for r in tseries if r['ano']==year and r['secao']==section and (cls=='Todas' or r['classe']==cls)]
-    chart.append({'ano':year,'Base':sum(r['vmd_base'] for r in rr),'Projeto':sum(r['vmd_projeto'] for r in rr)})
-   st.line_chart(chart,x='ano',y=['Base','Projeto'])
-   st.caption('VMD (veículos/dia) da seção selecionada. As seções não são somadas como fluxo único da rodovia.')
-   with st.expander('Série anual completa — Base e Projeto'):
-    st.dataframe(tseries,hide_index=True,use_container_width=True)
+   show_traffic_series(st,tseries,scopekey)
    if any(r['diferenca_projeto_base_2027']<0 for r in tdetail):st.warning('Há classes com Projeto inferior à Base em 2027. Confira o sinal e os dados originais de redistribuição.')
    if selected_budget:
     tk=scopekey+'_'+sha(bcopy)+'_'+chosen_method

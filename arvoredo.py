@@ -2,6 +2,8 @@
 Nenhuma gravação em original; divergências de fontes são decisões explícitas.
 """
 from decimal import Decimal as D, ROUND_HALF_UP
+import json, math
+from core import canonical
 from core import sha, norm, xlsx_read
 from budget import prepare_budget, export_budget
 from improvements import rows, require, inspect_links, schedule_values, SLOTS
@@ -16,16 +18,57 @@ def need(v,msg):
  if not v:raise ValueError(msg)
 
 def profile(blobs):
- for k,h in HASHES.items():need(k in blobs and sha(blobs[k])==h,'Insumo '+k+' ausente ou diferente do diagnóstico validado. Reinspecione a nova versão antes de gravar.')
+ """Inventory only. Hashes establish identity, not a global compatibility gate."""
+ return {k: {'sha256_atual':sha(blobs[k]) if k in blobs else None,'sha256_inspecao':h,'identico':k in blobs and sha(blobs[k])==h} for k,h in HASHES.items()}
 
-def budget_profile(w,m):
- b=w['orcamento'];g=w['caracteristicas das rodovias'];need(m['contract']=='CT-00124/2021' and norm(b['C2'])=='ct-124/2021','Contrato incompatível.')
- need(all(abs(float(g[c])-float(v))<1e-5 for c,v in zip(('C6','H6','M6'),LENGTHS.values())),'Extensões diferentes do perfil.')
- need(norm(b['B20'])=='total' and norm(b['B27'])=='servicos de supervisao' and norm(b['B42'])=='custo economico global','Layout do orçamento incompatível.')
- return {'project':NAME,'length':12.88,'hashes':{'workbook':HASHES['planilha']},'budget':[{'celula':f'C{r}','grupo':b[f'B{r}'],'original':b[f'C{r}'],'fator':b[f'E{r}']} for r in range(6,20)],'supervision_original':b['C27'],'supervision_factor':b['E27'],'supervision_cell':'C27'}
+def db_fingerprint(db):
+ # Stable across record ordering; compares all inspected table contents and catalog.
+ data={'catalog':sorted(db['catalog']), 'tables':{}}
+ for name,t in db['tables'].items():
+  data['tables'][name]={'columns':sorted(t['columns']), 'rows':sorted(json.dumps(r,sort_keys=True,ensure_ascii=False) for r in t['rows'])}
+ return sha(json.dumps(data,sort_keys=True,ensure_ascii=False).encode())
+
+# Fingerprints of the inspection CSVs; no private table contents distributed.
+DB_FINGERPRINTS = {'projeto': '4a0cf41287c7eb1a5bcf09f140941d98687b31632098c32b0ab004caf72b6b35', 'rede': '760eaea04d55f40e2a5dc32de22acd135d73f257a2f400dcc325afc86806d66f', 'padroes': '5c1a4f9a8cbcd738d2ee5ccf01a4ee2fd88bcbcf74e8b6ceebfad1ddb32acff7'}
+
+def check_db_identity(dbs):
+ for k in ('projeto','rede','padroes'):
+  need(k in dbs,'MDB ausente: '+k)
+  db=dbs[k]
+  need(db['sha256']==HASHES[k] or db_fingerprint(db)==DB_FINGERPRINTS[k], 'MDB '+k+': conteúdo/catalogo diferente da inspeção de referência. Exporte a nova inspeção na aba 08 para remapeamento antes de gravar.')
+
+def budget_profile(w,m,workbook_hash=None):
+ b=w['orcamento'];g=w['caracteristicas das rodovias'];need(m['contract']=='CT-00124/2021' and norm(b['C2'])=='ct-124/2021','Contrato da medição/planilha incompatível com CT-00124/2021.')
+ need(all(abs(float(g[c])-float(v))<1e-5 for c,v in zip(('C6','H6','M6'),LENGTHS.values())),'Extensões diferentes do perfil de Chapecó–Arvoredo.')
+ need(norm(b['B20'])=='total' and norm(b['B27'])=='servicos de supervisao' and norm(b['B42'])=='custo economico global','Layout do orçamento incompatível (B20/B27/B42).')
+ groups=['terraplanagem','oae','pavimentacao','drenagem','oac','servicos auxiliares','sinalizacao','ligantes betuminosos','mobilizacao e desmobilizacao','obras complementares','servicos diversos','meio ambiente','servicos de iluminacao','obras de contencao']
+ need([canonical(b[f'B{r}']) for r in range(6,20)]==groups,'Grupos/células C6:C19 diferentes do layout de referência.')
+ need(all(math.isfinite(float(b[f'{c}{r}'])) and float(b[f'{c}{r}'])>=0 for r in [*range(6,20),27] for c in ('C','E')),'Valores ou fatores orçamentários inválidos.')
+ need(all(float(b[f'E{r}'])>0 for r in [*range(6,20),27]),'Fator monetário nulo ou negativo.')
+ need(abs(sum(float(b[f'C{r}']) for r in range(6,20))-float(b['C20']))<.02,'Total original C20 não concilia com os grupos.')
+ need(abs(float(b['C42'])-.8*float(b['C35']))<.02,'Fator econômico cacheado diferente de 80%.')
+ for r in [*range(6,20),27]:
+  c,e,f,d,g0=(float(b[f'{k}{r}']) for k in 'CEFDG')
+  need(abs(d-c/12.88)<.02 and abs(f-c*e)<.02 and abs(g0-f/12.88)<.02,f'Referência monetária ou extensão não conciliada na linha {r}. Confira recálculo do Excel.')
+ need(abs(sum(float(b[f'F{r}']) for r in range(6,20))-float(b['C31']))<.03 and abs(float(b['F27'])-float(b['C33']))<.02 and abs(float(b['C31'])+float(b['C33'])-float(b['C35']))<.03,'Totais financeiros cacheados não conciliam.')
+ return {'project':NAME,'length':12.88,'hashes':{'workbook':workbook_hash or HASHES['planilha']},'budget':[{'celula':f'C{r}','grupo':b[f'B{r}'],'original':b[f'C{r}'],'fator':b[f'E{r}']} for r in range(6,20)],'supervision_original':b['C27'],'supervision_factor':b['E27'],'supervision_cell':'C27'}
+
+def validate_budget_inputs(blobs,wb,measurement,confirmed):
+ need(confirmed,'Confirme a correspondência dos insumos no painel de identificação.')
+ need(wb is not None and 'planilha' in blobs,'Anexe a planilha original Dados de Projeto HDM.')
+ need(measurement is not None and 'medicao' in blobs,'Anexe a medição SICOP válida.')
+ p=budget_profile(wb,measurement,sha(blobs['planilha']))
+ prepare_budget(p,measurement,CODE)
+ return p
+
+def validate_schedule(report,schedule):
+ need(report.get('sensitivity')=='base sensitivity scenario','Relatório original: cenário de sensibilidade diferente da referência.')
+ need(report['years']==list(range(2023,2036)),'Relatório original: horizonte esperado 2023–2035.')
+ need(set(report['lengths'])==set(LENGTHS) and all(abs(D(str(v))-LENGTHS[k])<D('.00001') for k,v in report['lengths'].items()),'Relatório original: seções/extensões diferentes do perfil.')
+ need({r['secao']:(r['inicio_capital'],r['fim_capital']) for r in schedule}=={'S1':(2024,2025),'S2':(2023,2025),"S2'":(2023,2025)},'Cronograma original diferente da inspeção. Exporte diagnóstico da aba 05 para remapeamento.')
 
 def checked_dbs(dbs):
- for k in ('projeto','rede','padroes'):need(dbs[k]['sha256']==HASHES[k],'MDB diferente da inspeção: '+k)
+ check_db_identity(dbs)
  pj,net,std=(dbs[k] for k in ('projeto','rede','padroes'));pr,links,standards=inspect_links(pj,std,net)
  need(len(pr)==1 and 'arvoredo' in norm(pr[0]['NAME']) and (pr[0]['START_YEAR'],pr[0]['END_YEAR'])==('2023','2035'),'Projeto ou horizonte incompatível.')
  need(sorted((l['secao'],l['padroes'][0],l['eff_year_original']) for l in links if l['alternativa']=='PROJETO' and len(l['padroes'])==1)==sorted([('S1','0','2023'),('S2','1','2023'),("S2'",'2','2023'),("S2'",'3','2025')]) and len(links)==4,'Vínculos diferentes dos inspecionados.')
@@ -51,9 +94,11 @@ def traffic_plan(dbs,w,source):
  pp=one(per,ALTTIVE_ID='1',DIVPD_ID='1');insert('Prj_divPeriods',PKEY,{**pp,'DIVPD_ID':'2'});update('Prj_divPeriods',PKEY,pp,'START_YEAR',2027);update('Prj_divPeriods',PKEY,pp,'DESC','Obra retificada 2027')
  pp0=one(per,ALTTIVE_ID='1',DIVPD_ID='0');update('Prj_divPeriods',PKEY,pp0,'DESC','Outras obras')
  t=w['taxas de crescimento e vmd']
+ need(norm(t['H20'])=='2026 novo' and norm(t['H28'])=='2026 novo','Layout de abertura 2026 na planilha não reconhecido.')
  for s,name in sec.items():
   b,bv,bvol,bg=event('0','0',s);p,pv,pvol,pg=event('1','0',s);b1,bv1,bvol1,bg1=event('0','1',s);p1,pv1,pvol1,pg1=event('1','1',s)
   h=20 if name=='S1' else 28; excel={k:D(str(t['H'+str(h+1+('VL','ON','VC1','VC2').index(cl))])) for k,cl in CLASSES.items()}
+  need(all(x.is_finite() and x>=0 for x in excel.values()) and sum(excel.values())>0,'Volume de abertura Excel inválido.')
   # Project 2026 exactly matches original BASE, not a new forecast.
   for f in ('NEW_AADT','GROWTHTYPE'):update('Prj_sectPeriodsDiv',DKEY,p,f,b[f])
   for k in CLASSES:
