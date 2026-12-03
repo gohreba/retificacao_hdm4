@@ -23,7 +23,12 @@ def candidates_for(data,code,inv):
  target='improvstds.mdb' if code in PROJECTS else 'workstds.mdb'
  c['standards']=[n for n in inv['mdb'] if norm(label(n).rsplit('/',1)[-1])==target]
  # WorkStds is not automatically selected for unmapped profiles; manual inspection is required.
- if code not in PROJECTS and code!='B2_SC-283':c['standards']=[]
+ if code not in PROJECTS and code!='B2_SC-283':
+  from expansion import PROFILES
+  if code in PROFILES:
+   for role,internal in [('project','projeto'),('network','rede'),('workbook','planilha')]:
+    ext='xlsx' if role=='workbook' else 'mdb';c[role]=[n for n in inv[ext] if norm(label(n).rsplit('/',1)[-1])==norm(PROFILES[code]['names'][internal])]
+  else:c['standards']=[]
  return c
 
 def show_workspace(st,contract,code,project_name):

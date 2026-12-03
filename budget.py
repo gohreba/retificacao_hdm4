@@ -90,6 +90,8 @@ def export_budget(original,p,m,code,supervision=None,approval=None):
    setformula('C26','F16');setformula('D26','G16')
   totalrow=20 if code=='B2_SC-283' else (16 if code=='SC-110' and extra else (15 if code=='SC-110' else 19))
   suprow=27 if code=='B2_SC-283' else (22 if code=='SC-110' else 26)
+  if 'budget_layout' in p:
+   totalrow=p['budget_layout']['total'];suprow=p['budget_layout']['sup']
   length=D(result['extensao_original_km']); factors={r['destino']:D(r['fator_aplicado']) for r in rows}
   values={r['destino']:cents(r['acumulado']) for r in rows}
   totals={c:Decimal(0) for c in 'CDFG'}
@@ -104,6 +106,7 @@ def export_budget(original,p,m,code,supervision=None,approval=None):
    if col!='C':setnum(col+str(suprow),v,True)
    setnum(col+str(suprow+1),v,True)
   summary=[31,33,35,38,40,42] if code=='B2_SC-283' else ([26,28,30,33,35,37] if code=='SC-110' else [30,32,34,37,39,41])
+  if 'budget_layout' in p:summary=p['budget_layout']['summary']
   obra=totals['F'];glob=obra+supfin
   for r,v in zip(summary,[obra,supfin,glob,obra*D('.8'),supfin*D('.8'),glob*D('.8')]):
    for col,amount in [('C',v),('D',v/length)]:

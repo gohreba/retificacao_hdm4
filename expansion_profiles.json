@@ -1,0 +1,731 @@
+{
+  "B2_SC-150_SC-390": {
+    "name": "SC-150/SC-390 | Capinzal – Piratuba",
+    "contract": "CT-00044/2022",
+    "names": {
+      "projeto": "Restauração SC-150SC-390, Piratuba - Capinzal.mdb",
+      "rede": "SC-150, Capinzal - Entr. SC-390  SC-390, Entr. SC-150 - Piratuba.mdb",
+      "planilha": "Dados de projeto HDM -SC-150 - SC-390 - Piratuba - Capinzal.xlsx",
+      "padroes": "WorkStds.mdb"
+    },
+    "fingerprints": {
+      "projeto": "46bbb529b8ccb93c471d5db6b026c6a0c6528a2553a2b0f2781ae4b1d79e77e0",
+      "rede": "90e7f95b9035ef0a5a6f882cb45738d222095d344a01cfdc6ba856addfd069be",
+      "padroes": "1929dc72613a4951e1906c43b4c6e8efcddb5ff69855af7844fe170d0de60fb7"
+    },
+    "hashes": {
+      "projeto": "ccf608f7f0c178ae17d0ce9c30e95a7a80fed04f835f73de0d3b83e981b16058",
+      "rede": "5aaa66150843dc06b0ce7489cd3155de5e78050395c72f3be0a2ea01a73d9a9a",
+      "planilha": "3e80fc03248a690d5e93f675b5f7f8f01a9d048b9df897330002dee6c83708e9",
+      "padroes": "0279fc4897124fd3483926a77fdf6bf9470b3730b974eb9ee124786ad4612e84",
+      "relatorio_original": "a47f038faf8ae415366276ddf862e9f754bc9407a483c4b328a015fa31589947",
+      "medicao": "df4c497c3b8afd55e4f40c7a665ce08c86d238a651786c7009cd7d28a625f4e9",
+      "quadro_logico": "99df85e868830344e1e765f462f417ea8fde31a55cb0226ad885e1d06bc3c39e"
+    },
+    "study": "Restauração SC-150/SC-390, Piratuba - Capinzal",
+    "years": [
+      2023,
+      2035
+    ],
+    "lengths": {
+      "S1": 5.22,
+      "S1'": 2.88,
+      "S1''": 1.06,
+      "S2": 4.2,
+      "S2'": 0.56,
+      "S2''": 1.39,
+      "S3": 4.46,
+      "S3'": 1.35,
+      "S3''": 1.68,
+      "S3'''": 2.42
+    },
+    "targets": [
+      "S1",
+      "S1'",
+      "S1''",
+      "S2",
+      "S2'",
+      "S2''",
+      "S3",
+      "S3'",
+      "S3''",
+      "S3'''"
+    ],
+    "budget_length": 25.22,
+    "rows": {
+      "6": "Terraplanagem",
+      "7": "OAE",
+      "8": "Obras de Contenção",
+      "9": "Pavimentação",
+      "10": "Drenagem",
+      "11": "Sinalização",
+      "12": "Ligantes Betuminosos",
+      "13": "Administração Local",
+      "14": "Mobilização e Desmobilização",
+      "15": "Obras Complementares",
+      "16": "Meio Ambiente",
+      "17": "Serviços de Iluminação"
+    },
+    "total": 20,
+    "sup": 27,
+    "summary": [
+      31,
+      33,
+      35,
+      38,
+      40,
+      42
+    ],
+    "contract_cell": "C2",
+    "header_cell": "B1",
+    "measurement_received": "CT-00044/2022",
+    "report_error": null,
+    "schedule": [
+      {
+        "secao": "S1",
+        "extensao_km": 5.22,
+        "inicio_capital": 2023,
+        "fim_capital": 2025,
+        "anos_capital": [
+          2023,
+          2024,
+          2025
+        ],
+        "duracao_proposta_ate_2026": 4
+      },
+      {
+        "secao": "S1'",
+        "extensao_km": 2.88,
+        "inicio_capital": 2023,
+        "fim_capital": 2025,
+        "anos_capital": [
+          2023,
+          2024,
+          2025
+        ],
+        "duracao_proposta_ate_2026": 4
+      },
+      {
+        "secao": "S1''",
+        "extensao_km": 1.06,
+        "inicio_capital": 2023,
+        "fim_capital": 2025,
+        "anos_capital": [
+          2023,
+          2024,
+          2025
+        ],
+        "duracao_proposta_ate_2026": 4
+      },
+      {
+        "secao": "S2",
+        "extensao_km": 4.2,
+        "inicio_capital": 2023,
+        "fim_capital": 2025,
+        "anos_capital": [
+          2023,
+          2024,
+          2025
+        ],
+        "duracao_proposta_ate_2026": 4
+      },
+      {
+        "secao": "S2'",
+        "extensao_km": 0.56,
+        "inicio_capital": 2023,
+        "fim_capital": 2025,
+        "anos_capital": [
+          2023,
+          2024,
+          2025
+        ],
+        "duracao_proposta_ate_2026": 4
+      },
+      {
+        "secao": "S2''",
+        "extensao_km": 1.39,
+        "inicio_capital": 2023,
+        "fim_capital": 2025,
+        "anos_capital": [
+          2023,
+          2024,
+          2025
+        ],
+        "duracao_proposta_ate_2026": 4
+      },
+      {
+        "secao": "S3",
+        "extensao_km": 4.46,
+        "inicio_capital": 2023,
+        "fim_capital": 2025,
+        "anos_capital": [
+          2023,
+          2024,
+          2025
+        ],
+        "duracao_proposta_ate_2026": 4
+      },
+      {
+        "secao": "S3'",
+        "extensao_km": 1.35,
+        "inicio_capital": 2023,
+        "fim_capital": 2025,
+        "anos_capital": [
+          2023,
+          2024,
+          2025
+        ],
+        "duracao_proposta_ate_2026": 4
+      },
+      {
+        "secao": "S3''",
+        "extensao_km": 1.68,
+        "inicio_capital": 2023,
+        "fim_capital": 2025,
+        "anos_capital": [
+          2023,
+          2024,
+          2025
+        ],
+        "duracao_proposta_ate_2026": 4
+      },
+      {
+        "secao": "S3'''",
+        "extensao_km": 2.42,
+        "inicio_capital": 2023,
+        "fim_capital": 2025,
+        "anos_capital": [
+          2023,
+          2024,
+          2025
+        ],
+        "duracao_proposta_ate_2026": 4
+      }
+    ]
+  },
+  "B2_SC-156": {
+    "name": "SC-156 | Divisa SC/PR – São Domingos (Mariópolis)",
+    "contract": "CT-00040/2022",
+    "names": {
+      "projeto": "Pavimentação SC-156, Divisa SCPR - São Domingos - c Mariópolis.mdb",
+      "rede": "SC-156, Divisa SCPR - São Domingos.mdb",
+      "planilha": "Dados de projeto HDM - SC-156 Divisa - São Domingos.xlsx",
+      "padroes": "WorkStds.mdb"
+    },
+    "fingerprints": {
+      "projeto": "45eaf24308895df9c34110d054b5f15414aeaba648f4002444cada660633d782",
+      "rede": "5b238d356165f411b07453885c5ae0095cfa3c9cf47a7023015d746e0b037fef",
+      "padroes": "1929dc72613a4951e1906c43b4c6e8efcddb5ff69855af7844fe170d0de60fb7"
+    },
+    "hashes": {
+      "projeto": "355ee7e5bb7d0f86a10845111fbcc2e7aa52d8bacd2db467b2821194a9ae37e8",
+      "rede": "116fb2b2f8cc47c0a7ae7cbcb21c80483cac94580a76c54e41549aa8a00f6ff2",
+      "planilha": "cc6c2e2d6678adb1ef4d88ea7f2859ea5e18b363940ec0630f89613ce7bf814c",
+      "padroes": "0279fc4897124fd3483926a77fdf6bf9470b3730b974eb9ee124786ad4612e84",
+      "relatorio_original": "54d4381464374294e5b8bf8fb8a8dcdd01d27763cdd2632000fcf83c25a84b4f",
+      "medicao": "02d5b5c73c4d65bcf2b4e2fad0fec5b8ea33a2a73c4bfbe1d6ee133cfa9c3172",
+      "quadro_logico": "99df85e868830344e1e765f462f417ea8fde31a55cb0226ad885e1d06bc3c39e"
+    },
+    "study": "Pavimentação SC-156, Divisa SC/PR - São Domingos - c/ Mariópolis",
+    "years": [
+      2023,
+      2045
+    ],
+    "lengths": {
+      "S1'": 10.45,
+      "S1''": 1.0,
+      "S1'''": 4.65,
+      "S3": 13.35,
+      "S4": 14.25,
+      "S5": 5.3,
+      "S6": 38.4,
+      "S7": 17.74,
+      "S8": 4.38,
+      "S9": 12.42
+    },
+    "targets": [
+      "S1'",
+      "S1''",
+      "S1'''"
+    ],
+    "budget_length": 23.47,
+    "rows": {
+      "6": "Terraplanagem",
+      "7": "OAE",
+      "8": "Pavimentação",
+      "9": "Drenagem",
+      "10": "Sinalização",
+      "11": "Ligantes Betuminosos",
+      "12": "Administração Local",
+      "13": "Obras Complementares",
+      "14": "Meio Ambiente"
+    },
+    "total": 15,
+    "sup": 22,
+    "summary": [
+      26,
+      28,
+      30,
+      33,
+      35,
+      37
+    ],
+    "contract_cell": "C2",
+    "header_cell": "B1",
+    "measurement_received": "CT-00119/2022",
+    "report_error": "Relatório incompleto ou com alternativas inesperadas.",
+    "schedule": []
+  },
+  "B2_SC-465": {
+    "name": "SC-465 | Macieira – Arroio Trinta",
+    "contract": "CT-00249/2022",
+    "names": {
+      "projeto": "Pavimentação SC-465, Macieira - Entr. SC-464 (para Arroio Trinta).mdb",
+      "rede": "SC-465, Macieira - Entr. SC-464 (para Arroio - Trinta).mdb",
+      "planilha": "HDM - SC-465 - Macieira - Entr. SC-464 (P Arroio Trinta).xlsx",
+      "padroes": "WorkStds.mdb"
+    },
+    "fingerprints": {
+      "projeto": "6112d7dadf306da9acd8e68f0db9f66bf468415094d84386302f82e390f44455",
+      "rede": "e53378293173f160d090524951561ddc35c8101c9ad63aed40093540ea8e1fb0",
+      "padroes": "1929dc72613a4951e1906c43b4c6e8efcddb5ff69855af7844fe170d0de60fb7"
+    },
+    "hashes": {
+      "projeto": "32df1347918550f083b3f99e0f0399a122270b774545e70acffa97a626a2b186",
+      "rede": "fd4e9fbb3d11e66decf0a1adb4a70bd46a8180dd2bfea10bb5106339b96adbac",
+      "planilha": "78f8a4dd3eb28d6d5e85c357fd407459c5561cc8f8932b2c2234d9dd48e42ab4",
+      "padroes": "0279fc4897124fd3483926a77fdf6bf9470b3730b974eb9ee124786ad4612e84",
+      "relatorio_original": "fbbbedc9e7e92f7f0b77b86fbfddaf330db5128796aa590c90692c8899beda00",
+      "medicao": "734f25b205010766e3e01d9dbd85a376895e5367feeaa2757f424a34cfedb252",
+      "quadro_logico": "99df85e868830344e1e765f462f417ea8fde31a55cb0226ad885e1d06bc3c39e"
+    },
+    "study": "Pavimentação SC-465, Macieira - Entr. SC-464 (para Arroio Trinta)",
+    "years": [
+      2023,
+      2045
+    ],
+    "lengths": {
+      "S'": 3.6,
+      "S''": 1.5,
+      "S'''": 3.5
+    },
+    "targets": [
+      "S'",
+      "S''",
+      "S'''"
+    ],
+    "budget_length": 8.6,
+    "rows": {
+      "6": "Terraplanagem",
+      "7": "Drenagem",
+      "8": "Pavimentação",
+      "9": "Ligantes Betuminosos",
+      "10": "Sinalização",
+      "11": "Obras Complementares",
+      "12": "Meio Ambiente",
+      "13": "Serviços de Iluminação",
+      "14": "Mobilização e Desmobilização",
+      "15": "Administração Local",
+      "16": "Instalações e Trabalhos Preliminares"
+    },
+    "total": 19,
+    "sup": 26,
+    "summary": [
+      30,
+      32,
+      34,
+      37,
+      39,
+      41
+    ],
+    "contract_cell": "C2",
+    "header_cell": "B1",
+    "measurement_received": "CT-00163/2022",
+    "report_error": null,
+    "schedule": [
+      {
+        "secao": "S'",
+        "extensao_km": 3.6,
+        "inicio_capital": 2023,
+        "fim_capital": 2025,
+        "anos_capital": [
+          2023,
+          2024,
+          2025
+        ],
+        "duracao_proposta_ate_2026": 4
+      },
+      {
+        "secao": "S''",
+        "extensao_km": 1.5,
+        "inicio_capital": 2023,
+        "fim_capital": 2025,
+        "anos_capital": [
+          2023,
+          2024,
+          2025
+        ],
+        "duracao_proposta_ate_2026": 4
+      },
+      {
+        "secao": "S'''",
+        "extensao_km": 3.5,
+        "inicio_capital": 2023,
+        "fim_capital": 2025,
+        "anos_capital": [
+          2023,
+          2024,
+          2025
+        ],
+        "duracao_proposta_ate_2026": 4
+      }
+    ]
+  },
+  "B3_SC-120": {
+    "name": "SC-120 | Curitibanos – Lebon Régis",
+    "contract": "CT-00346/2022",
+    "names": {
+      "projeto": "Restauração SC-120, Lebon Regis - Curitibanos.mdb",
+      "rede": "SC-120, Lebon Regis - Curitibanos.mdb",
+      "planilha": "Dados de projeto HDM - SC-120.xlsx",
+      "padroes": "WorkStds.mdb"
+    },
+    "fingerprints": {
+      "projeto": "cc1ee71a0dd50849857ce0940f29e3b7dc5d9f05ba906d5abbb8535be21820f5",
+      "rede": "9a2b9ed84c833620f11584c2a2e6c5ea34e277e1667c685eecaa3130e586b222",
+      "padroes": "c0c6f78a6deff206500439df4c41bfc66881183aa6b8c3f51092cc42523ad8f8"
+    },
+    "hashes": {
+      "projeto": "5bbd3c02eb439b0aa3e854bc1145fa02904a840a54d44a2105d70eafd0594dbd",
+      "rede": "07d4080cc50776b5d8b27a561337974474d331ebb56e4797f26b4ee161d099e5",
+      "planilha": "8b92f6851903dfe0c0b064ad4ed41fa31e035dc1adc94e9779ae64f261afa100",
+      "padroes": "f49a3f7fc8c4a8679cc49c315dd5ed037e91df6cfc931385ac637a2bc7a357e4",
+      "relatorio_original": "3a7ab198cf61b664b22d408c2148db5581bc56d9748c4051defea85f411c2b16",
+      "medicao": "b6c5aa334aab252ac9580f586888678a383b95d7e9f3a9c3801860d998c5dfe6",
+      "quadro_logico": "a28c83616cff7905055c8d97139b5f876a04f043b20241b368418369b5802111"
+    },
+    "study": "Restauração SC-120, Lebon Regis - Curitibanos",
+    "years": [
+      2024,
+      2035
+    ],
+    "lengths": {
+      "S1": 2.54,
+      "S2": 16.31,
+      "S2'": 31.74
+    },
+    "targets": [
+      "S1",
+      "S2",
+      "S2'"
+    ],
+    "budget_length": 50.593,
+    "rows": {
+      "7": "Terraplanagem",
+      "8": "Pavimentação",
+      "9": "Drenagem",
+      "10": "Sinalização",
+      "11": "Obras Complementares",
+      "12": "Serviços Diversos",
+      "13": "Meio Ambiente",
+      "14": "Instalações e Trabalhos Preliminares",
+      "15": "Administração local "
+    },
+    "total": 16,
+    "sup": 23,
+    "summary": [
+      27,
+      29,
+      31,
+      34,
+      36,
+      38
+    ],
+    "contract_cell": "C3",
+    "header_cell": "B2",
+    "measurement_received": "CT-00346/2022",
+    "report_error": null,
+    "schedule": [
+      {
+        "secao": "S1",
+        "extensao_km": 2.54,
+        "inicio_capital": 2024,
+        "fim_capital": 2033,
+        "anos_capital": [
+          2024,
+          2025,
+          2033
+        ],
+        "duracao_proposta_ate_2026": 3
+      },
+      {
+        "secao": "S2'",
+        "extensao_km": 31.74,
+        "inicio_capital": 2025,
+        "fim_capital": 2025,
+        "anos_capital": [
+          2025
+        ],
+        "duracao_proposta_ate_2026": 2
+      },
+      {
+        "secao": "S2",
+        "extensao_km": 16.31,
+        "inicio_capital": 2024,
+        "fim_capital": 2025,
+        "anos_capital": [
+          2024,
+          2025
+        ],
+        "duracao_proposta_ate_2026": 3
+      }
+    ]
+  },
+  "B3_SC-350": {
+    "name": "SC-350 | São Lourenço do Oeste – Campo Erê",
+    "contract": "CT-00300/2022",
+    "names": {
+      "projeto": "Restauração SC-350, S. L. Oeste - Campo Erê.mdb",
+      "rede": "SC-350, S. L. Oeste - Campo Erê.mdb",
+      "planilha": "Dados de projeto HDM - SC-305, São Lourenço - Campo Erê.xlsx",
+      "padroes": "WorkStds.mdb"
+    },
+    "fingerprints": {
+      "projeto": "9b94a3e9b9b4f000db40a8153587d16d1a4081ae1ab4a30bb2145c1df0c8486f",
+      "rede": "39291500aebde8b774c36da06ea22f8167d134ce1dc5c20be9f2bba76c9c50f5",
+      "padroes": "c0c6f78a6deff206500439df4c41bfc66881183aa6b8c3f51092cc42523ad8f8"
+    },
+    "hashes": {
+      "projeto": "d7a9e62fa24a55da47c16285749ae56511521be9548480471b256b9242dd3d95",
+      "rede": "190b20433bf296f8ff14c337db3f741fab18111f8a7a0b17adb0df7b08f99c1c",
+      "planilha": "a111cd0118a25d6b00fcb72a0c5766ad41da00b89c3c18976130a4834ea0ade3",
+      "padroes": "f49a3f7fc8c4a8679cc49c315dd5ed037e91df6cfc931385ac637a2bc7a357e4",
+      "relatorio_original": "4bfccd57f5c73820c64ef2312bd947d198443afe0bde5ff155f283b7005f6710",
+      "medicao": "7c0c44853f54def0a949ad430cd6bf037f5cdaef6a56c6fb168ac6c693571260",
+      "quadro_logico": "a28c83616cff7905055c8d97139b5f876a04f043b20241b368418369b5802111"
+    },
+    "study": "Restauração SC-350, S. L. Oeste - Campo Erê",
+    "years": [
+      2024,
+      2045
+    ],
+    "lengths": {
+      "S1": 4.38,
+      "S1'": 0.86,
+      "S1''": 1.1,
+      "S1'''": 9.66,
+      "S2": 1.8,
+      "S2'": 1.46,
+      "S2''": 8.74
+    },
+    "targets": [
+      "S1",
+      "S1'",
+      "S1''",
+      "S1'''",
+      "S2",
+      "S2'",
+      "S2''"
+    ],
+    "budget_length": 28.0,
+    "rows": {
+      "6": "Terraplanagem",
+      "7": "Pavimentação",
+      "8": "Drenagem",
+      "9": "Sinalização",
+      "10": "Obras Complementares",
+      "11": "Infraestrutura",
+      "12": "Mobilização e Desmobilização",
+      "13": "Administração local "
+    },
+    "total": 14,
+    "sup": 21,
+    "summary": [
+      25,
+      27,
+      29,
+      32,
+      34,
+      36
+    ],
+    "contract_cell": "C2",
+    "header_cell": "B1",
+    "measurement_received": "CT-00300/2022",
+    "report_error": "Nome/variante do estudo não corresponde ao projeto selecionado: Restauração SC-350, S. L. Oeste - Campo Erê",
+    "schedule": []
+  },
+  "B3_SC-492": {
+    "name": "SC-492 | Romelândia – São Miguel da Boa Vista",
+    "contract": "CT-00035/2022",
+    "names": {
+      "projeto": "Pavimentação SC-492, Romelandia - S.M. Boa Vista.mdb",
+      "rede": "SC-492, Romelandia - S.M. da Boa Vista.mdb",
+      "planilha": "Dados de projeto HDM - SC-492, S.M. Boa Vista - Romelandia.xlsx",
+      "padroes": "WorkStds.mdb"
+    },
+    "fingerprints": {
+      "projeto": "0d102683c103ae7fd7b72192c858658e4b9b4fe76f36fc85f3e5fe55ae9849a3",
+      "rede": "a86a961c5e979adb9128c90c6871f39b0c20c875e8fbd5e923840055038e19df",
+      "padroes": "c0c6f78a6deff206500439df4c41bfc66881183aa6b8c3f51092cc42523ad8f8"
+    },
+    "hashes": {
+      "projeto": "dc1cd7e5c349665bffc2c8194db1acdc334d3f59aafc59064f4183bb4fa53f5d",
+      "rede": "dd65703a74cba3250bdc81f8546e05d68b14f09d2666cb4eb8dc2f2c26ca3960",
+      "planilha": "e1f36463ec89f0a8a625d199ef36944183920f0f144c1d191f8115ab33b6c59d",
+      "padroes": "f49a3f7fc8c4a8679cc49c315dd5ed037e91df6cfc931385ac637a2bc7a357e4",
+      "relatorio_original": "8b8647647f6af476f6be25b9e7ecb902aa0047ee9b73c2c47d38a1dbda142fe0",
+      "medicao": "3caf6479af12d11bd483d204d71ae33f521e121308b46b0fde91127c8d28be1e",
+      "quadro_logico": "a28c83616cff7905055c8d97139b5f876a04f043b20241b368418369b5802111"
+    },
+    "study": "Pavimentação SC-492, Romelandia - S.M. Boa Vista",
+    "years": [
+      2024,
+      2045
+    ],
+    "lengths": {
+      "S1": 5.14,
+      "S1'": 3.46,
+      "S2": 17.0,
+      "S3": 3.2,
+      "S4": 2.7,
+      "S5": 12.5,
+      "S6": 2.7,
+      "S7": 7.6,
+      "S8": 11.3
+    },
+    "targets": [
+      "S1",
+      "S1'"
+    ],
+    "budget_length": 8.599,
+    "rows": {
+      "6": "Terraplanagem",
+      "7": "Pavimentação",
+      "8": "Drenagem",
+      "9": "Sinalização",
+      "10": "Obras Complementares",
+      "11": "Serviçõs diversos",
+      "12": "Meio Ambiente",
+      "13": "Serviços De Iluminação",
+      "14": "Contenção",
+      "15": "Trabalhos Preliminares",
+      "16": "Mobilização e Desmobilização",
+      "17": "Administração",
+      "18": "Aquisição de RR",
+      "19": "Aquisição EAI",
+      "20": "Aquisição AMP",
+      "21": "Aquisição AB"
+    },
+    "total": 22,
+    "sup": 29,
+    "summary": [
+      33,
+      35,
+      37,
+      40,
+      42,
+      44
+    ],
+    "contract_cell": "C2",
+    "header_cell": "B1",
+    "measurement_received": "CT-00035/2022",
+    "report_error": null,
+    "schedule": [
+      {
+        "secao": "S1",
+        "extensao_km": 5.14,
+        "inicio_capital": 2024,
+        "fim_capital": 2025,
+        "anos_capital": [
+          2024,
+          2025
+        ],
+        "duracao_proposta_ate_2026": 3
+      },
+      {
+        "secao": "S1'",
+        "extensao_km": 3.46,
+        "inicio_capital": 2024,
+        "fim_capital": 2025,
+        "anos_capital": [
+          2024,
+          2025
+        ],
+        "duracao_proposta_ate_2026": 3
+      },
+      {
+        "secao": "S2",
+        "extensao_km": 17.0,
+        "inicio_capital": 2030,
+        "fim_capital": 2042,
+        "anos_capital": [
+          2030,
+          2042
+        ],
+        "duracao_proposta_ate_2026": null
+      },
+      {
+        "secao": "S3",
+        "extensao_km": 3.2,
+        "inicio_capital": 2031,
+        "fim_capital": 2031,
+        "anos_capital": [
+          2031
+        ],
+        "duracao_proposta_ate_2026": null
+      },
+      {
+        "secao": "S4",
+        "extensao_km": 2.7,
+        "inicio_capital": 2032,
+        "fim_capital": 2032,
+        "anos_capital": [
+          2032
+        ],
+        "duracao_proposta_ate_2026": null
+      },
+      {
+        "secao": "S5",
+        "extensao_km": 12.5,
+        "inicio_capital": 2032,
+        "fim_capital": 2032,
+        "anos_capital": [
+          2032
+        ],
+        "duracao_proposta_ate_2026": null
+      },
+      {
+        "secao": "S6",
+        "extensao_km": 2.7,
+        "inicio_capital": 2031,
+        "fim_capital": 2031,
+        "anos_capital": [
+          2031
+        ],
+        "duracao_proposta_ate_2026": null
+      },
+      {
+        "secao": "S7",
+        "extensao_km": 7.6,
+        "inicio_capital": 2030,
+        "fim_capital": 2045,
+        "anos_capital": [
+          2030,
+          2045
+        ],
+        "duracao_proposta_ate_2026": null
+      },
+      {
+        "secao": "S8",
+        "extensao_km": 11.3,
+        "inicio_capital": 2030,
+        "fim_capital": 2045,
+        "anos_capital": [
+          2030,
+          2045
+        ],
+        "duracao_proposta_ate_2026": null
+      }
+    ]
+  }
+}

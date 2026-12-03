@@ -28,6 +28,10 @@ if ctx is None:st.stop()
 tabs=st.tabs(TAB_LABELS)
 t1,t2,t3,t4,t5,t6,t7,t8,t9,t10,t11=tabs
 if code not in PROJECTS:
+ from expansion import PROFILES as EXPANSION_PROFILES
+ if code in EXPANSION_PROFILES:
+  from expansion_ui import show_expansion
+  show_expansion(st,contract,code,ctx,tabs);st.stop()
  show_onboarding(st,contract,code,ctx,tabs);st.stop()
 data=ctx['data'];selection=ctx['selection'];uploads=ctx['uploads'];pdf=ctx['pdf'];ql=ctx['ql'];end=ctx['end']
 if not (ctx['confirmed'] and all(k in ctx['blobs'] for k in ('projeto','rede','planilha','medicao'))):

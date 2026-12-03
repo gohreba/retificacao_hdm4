@@ -115,7 +115,7 @@ def canonical(s):
 def reconcile(project,measurement):
  orig={canonical(r['grupo']):r for r in project['budget']}; out=[]
  for m in measurement['rows']:
-  r=orig.pop(canonical(m['grupo']),None)
+  key=canonical(m['grupo']); r=orig.pop(project.get('group_aliases',{}).get(key,key),None)
   out.append({**m,'celula':r['celula'] if r else 'SEM CORRESPONDÊNCIA','original':r['original'] if r else None,'fator':r['fator'] if r else None})
  return out,list(orig.values())
 def schedule(start,end):

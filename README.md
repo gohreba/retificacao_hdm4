@@ -1,4 +1,23 @@
-# HDM-4 | Retificação de Estudos — v1.6.5
+# HDM-4 | Retificação de Estudos — v1.6.6
+
+## v1.6.6 — expansão dos seis perfis inspecionados
+
+Mantém a interface comum de 11 abas, o orçamento compartilhado e os fluxos anteriores de BNDES 1 e Arvoredo. Novos módulos `expansion.py`, `expansion_ui.py` e `expansion_profiles.json` contêm perfis derivados dos pacotes reais das abas 05 e 08. A seleção automática utiliza nomes exatos dos arquivos inspecionados; a escrita continua condicionada ao conteúdo, não apenas ao nome.
+
+| Projeto | Situação / providência |
+|---|---|
+| Capinzal–Piratuba | Orçamento conciliado no cache da planilha. Verificar no HDM-4 o modo Annual % increase (GROWTHTYPE=3), confirmar categorias e que a abertura de 2026 se refere à obra. Preservar Base e âncoras de 2031. Medição 037 de 11/04/2025 não indicada como final. |
+| Macieira–Arroio Trinta | Medição 030 recebida CT-00163/2022 é consultoria. Anexar execução CT-00249/2022; validar grupos e período de abertura. |
+| São Domingos–Mariópolis | Medição recebida CT-00119/2022 é consultoria. B1 indica CT-00249/2022, C2 CT-00040/2022. Confirmar contrato correto e retificar identificação documentalmente. Duas New Construction Sections: aba 08 exporta inspeção complementar; geração permanece bloqueada. Relatório original atual não possui pares completos de alternativas. |
+| São Lourenço do Oeste–Campo Erê | Orçamento conciliado com proposta de equivalência Instalações e Trabalhos → Infraestrutura. Confirmar equivalência. Nome abreviado do estudo original aceito. Sem períodos de desvio ativos. Validar cronograma por seção no relatório real. |
+| Romelândia–São Miguel | Quatro grupos de aquisição não discriminados na medição recebida: RR, EAI, AMP, AB. Conciliar documentalmente antes da retificação; não excluir nem somar duplicadamente. Escopo da obra: 8,60 km, rede: 65,60 km. |
+| Curitibanos–Lebon Régis | Contrato divergente em B2/C3 (2022/2023), confirmar e corrigir identificação; medição de 53,428 km versus rede 50,59 km. Capital em S1 em 2033 exige conferência de intervenção futura independente. Sem período de desvio ativo. |
+
+Para novos perfis, custos de cada padrão são alocados proporcionalmente aos custos unitários originais e à extensão da obra, normalizando o total financeiro e econômico. O denominador do Excel original permanece preservado; a distribuição no MDB utiliza a extensão vinculada. O tráfego é planejado separadamente; não se cria desvio artificial quando não há período ativo. Quando não é reconstruída a série completa Base/Projeto, a aba 11 exige AADT efetivamente simulado (XLS guiado ou CSV); não usar a série parcial como se fosse completa. Os planos não constituem simulação HDM-4.
+
+A revisão nova do orçamento conserva os fatores e o fator econômico de 80%; não altera o XLSX original. A exportação é condicionada à compatibilidade do XML real e requer recálculo/conferência no Excel. A gravação utiliza cópias, lista de operações permitidas e releitura integral; somente em workspace isolado. Não sobrescrever objects.dat nem RunData.mdb. Confirme o relatório original, os grupos, a extensão, a supervisão, os vínculos e o cronograma. Não considere a simples presença de um perfil como homologação.
+
+Testes nesta entrega: 96 aprovados e 8 subtestes aprovados no ambiente com os pacotes contratuais disponíveis. Os novos testes exercitam os caches e as tabelas CSV reais, não os MDBs binários e planilhas originais dos seis novos projetos. Streamlit publicado, gravação Jackcess e simulação HDM-4 ainda exigem testes operacionais. Os testes dependentes de insumos privados podem ser ignorados quando esses arquivos não estão presentes ao lado do diretório do código.
 
 ## Mudanças na v1.6.5 — segunda inspeção de Chapecó–Arvoredo
 
