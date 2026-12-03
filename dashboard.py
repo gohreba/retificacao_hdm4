@@ -3,9 +3,9 @@ import csv, io, json, math, zipfile, hashlib
 from itertools import product
 from html import escape
 import plotly.graph_objects as go
-from results import KINDS, CLASSES, AGENCY, COMP, compare, parse_xls, export_comparison, norm
+from results import KINDS, CLASSES, AGENCY, COMP, compare, parse_xls, export_comparison, norm, capital_schedule, SENSITIVITY
 
-VERSION='1.5.2'
+VERSION='1.5.3'
 COLORS={'Original':'#3979D5','Histórico':'#D97732','Retificado':'#087F74','Base':'#64748B'}
 GREEN='#087F74'; RED='#D04444'; GRAY='#94A3B8'
 METRICS={'capital':'Investimento incremental','capital_projeto':'Capital — Projeto','voc_savings':'Economia de VOC','time_savings':'Economia de tempo','maintenance_savings':'Economia de manutenção','outros_beneficios':'Outros benefícios','net':'Benefício líquido','vpl_estimado':'VPL estimado','voc_base':'VOC — Base','voc_projeto':'VOC — Projeto','tempo_base':'Tempo — Base','tempo_projeto':'Tempo — Projeto'}
@@ -33,9 +33,12 @@ def load_package(data):
  years=c['years'];sections=c['sections'];discount=finite(c['discount']);require(0<=discount<=100 and years and years==list(range(years[0],years[-1]+1)) and sections and 'TOTAL' not in sections,'Horizonte, seções ou taxa inválidos.')
  require(all(finite(x)>0 for x in sections.values()),'Extensão inválida.')
  require(isinstance(c['study'],str) and len(c['dates'])==2 and isinstance(c['flags'],list),'Metadados inválidos.')
+ if 'sensitivity' in c:
+  require(c['sensitivity'] in SENSITIVITY,'Cenário de sensibilidade incompatível no ZIP.')
  for v in ('original','retificado'):
   require(set(c['sources'][v])==set(KINDS),'Fontes incompletas.')
   for k in KINDS:
+   if 'sensitivity' in c:require(c['sources'][v][k].get('sensitivity')==c['sensitivity'],'Cenário de sensibilidade divergente no ZIP.')
    h=c['sources'][v][k].get('sha256');require(isinstance(h,str) and len(h)==64 and all(t in '0123456789abcdef' for t in h),'Hash de origem inválido.')
  def check_keys(rows,keys,expected):
   got=[tuple(r[k] for k in keys) for r in rows];require(len(got)==len(set(got)) and set(got)==expected,'Chaves ausentes, incompatíveis ou duplicadas: '+str(keys))
@@ -61,6 +64,7 @@ def load_package(data):
 def compatible_history(c,h):
  for k in ('study','years','sections','discount'):
   require(c[k]==h[k],'Histórico incompatível: '+k)
+ if 'sensitivity' in c and 'sensitivity' in h:require(c['sensitivity']==h['sensitivity'],'Histórico com cenário de sensibilidade diferente.')
  for k in KINDS:
   require(c['sources']['original'][k]['sha256']==h['sources']['original'][k]['sha256'],'Histórico possui outro lote original: '+k)
  # Matching metadata is not enough; compare all original cells as well.
@@ -161,6 +165,7 @@ def summary_rows(c,h,sec='TOTAL'):
 def render(st,c,h,scope):
  st.markdown('### Painel executivo | Resultados HDM-4')
  st.caption(f"{c['study']} · {c['years'][0]}–{c['years'][-1]} · {sum(c['sections'].values()):.2f} km · desconto {fmt(c['discount'])}% a.a.")
+ st.caption('Cenário de sensibilidade: '+c.get('sensitivity','não registrado no ZIP legado'))
  ss=scenarios(c,h)
  cols=st.columns(len(ss))
  for col,(n,s,v) in zip(cols,ss):
@@ -183,6 +188,7 @@ def render(st,c,h,scope):
   styled_table(st,[{'Seção':sec,**{n:money(total(s,v,'vpl_estimado',sec)) for n,s,v in ss}} for sec in [*c['sections'],'TOTAL']])
  with tabs[1]:
   sec=st.selectbox('Seção — análise econômica',['TOTAL',*c['sections']],key=scope+'_econsec');plot(st,annual_chart(c,h,'capital_projeto',sec,True),scope+'_capital')
+  st.markdown('#### Cronograma de capital observado por seção');styled_table(st,capital_schedule(c));st.caption('Primeiro e último anos com capital positivo no relatório; não equivalem necessariamente às datas contratuais.')
   plot(st,group_chart(c,h,['voc_savings','time_savings','maintenance_savings','outros_beneficios'],'Componentes dos benefícios',sec),scope+'_benefits');plot(st,waterfall(c,sec),scope+'_waterfall')
   metric=st.selectbox('Série anual detalhada',['net',*[k for k in METRICS if k!='net']],format_func=METRICS.get,key=scope+'_metric');plot(st,annual_chart(c,h,metric,sec),scope+'_detail')
   series={n:annual(s,v,metric,sec) for n,s,v in ss};styled_table(st,[{'Ano':y,**{n:money(vals[i]) for n,vals in series.items()}} for i,y in enumerate(c['years'])]+[{'Ano':'TOTAL',**{n:money(sum(vals)) for n,vals in series.items()}}])
@@ -197,9 +203,9 @@ def render(st,c,h,scope):
   kind='speed' if metric=='velocidade' else 'ruc';styled_table(st,[r for r in c['matched'][kind] if r['secao'] in selected and r['indicador']==metric and (cls=='Média simples' or r['classe']==cls)])
  with tabs[4]:
   st.caption('ZIP de resultados reaberto: verifica consistência interna, mas não revalida os XLS originais.' if c.get('package_sha256') else 'Relatórios XLS processados pelo núcleo original.')
-  st.json({'study':c['study'],'dates':c['dates'],'years':c['years'],'sections':c['sections'],'discount':c['discount'],'flags':c['flags'],'sources':c['sources']},expanded=False)
-  st.download_button('Baixar comparação principal e auditoria (.zip)',export_comparison({k:v for k,v in c.items() if k!='package_sha256'}),file_name='HDM4_comparacao_resultados_v151.zip',mime='application/zip',key=scope+'_pairzip')
-  st.download_button('Baixar painel interativo (.html)',html_report(c,h),file_name='HDM4_dashboard_v151.html',mime='text/html',key=scope+'_html')
+  st.json({'study':c['study'],'dates':c['dates'],'years':c['years'],'sections':c['sections'],'discount':c['discount'],'sensitivity':c.get('sensitivity','não registrado no ZIP legado'),'flags':c['flags'],'sources':c['sources']},expanded=False)
+  st.download_button('Baixar comparação principal e auditoria (.zip)',export_comparison({k:v for k,v in c.items() if k!='package_sha256'}),file_name='HDM4_comparacao_resultados_v153.zip',mime='application/zip',key=scope+'_pairzip')
+  st.download_button('Baixar painel interativo (.html)',html_report(c,h),file_name='HDM4_dashboard_v153.html',mime='text/html',key=scope+'_html')
   if h:st.caption('O HTML inclui o histórico; o ZIP principal preserva o formato de dois cenários da v1.5.0.')
 
 def html_report(c,h=None):
@@ -209,9 +215,10 @@ def html_report(c,h=None):
  rows=summary_rows(c,h);heads=''.join('<th>'+escape(k)+'</th>' for k in rows[0]);body=''.join('<tr>'+''.join('<td>'+escape(str(v))+'</td>' for v in r.values())+'</tr>' for r in rows)
  annualrows=''.join('<tr><td>'+str(y)+'</td>'+''.join('<td>'+money(annual(s,v,'net')[i])+'</td>' for n,s,v in ss)+'</tr>' for i,y in enumerate(c['years']))
  annualtable='<table><thead><tr><th>Ano</th>'+''.join('<th>'+escape(n)+'</th>' for n,_,_ in ss)+'</tr></thead><tbody>'+annualrows+'</tbody></table>'
+ sched=capital_schedule(c);schedtable='<table><thead><tr>'+''.join('<th>'+escape(k)+'</th>' for k in sched[0])+'</tr></thead><tbody>'+''.join('<tr>'+''.join('<td>'+escape(str(v))+'</td>' for v in r.values())+'</tr>' for r in sched)+'</tbody></table>'
  alerts=''.join('<p>'+escape(n+': '+str(a))+'</p>' for n,s,v in ss if n!='Original' for a in s['flags'])
  plots=''.join('<section>'+f.to_html(full_html=False,include_plotlyjs=True if i==0 else False,config={'displaylogo':False,'responsive':True,'toImageButtonOptions':{'scale':2}})+'</section>' for i,f in enumerate(figs))
- return '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HDM-4 | Comparação</title><style>body{margin:0;background:#f2f5f9;color:#263548;font:15px Arial,sans-serif}main{max-width:1120px;margin:auto;padding:32px}h1{font-size:30px;margin:8px 0}.tag{color:#087f74;font-weight:700;letter-spacing:1.4px;font-size:12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}.kpi,section{background:#fff;border:1px solid #dce4ed;border-radius:14px;padding:18px;margin:14px 0}.kpi h2{font-size:27px;margin:14px 0 4px}.kpi p{color:#64748b}small{color:#64748b}hr{border:0;border-top:1px solid #e2e8f0}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:10px;border-bottom:1px solid #e2e8f0;text-align:right}td:first-child,th:first-child{text-align:left}.note{color:#64748b;line-height:1.6}@media(max-width:650px){main{padding:12px}section{padding:8px;overflow:auto}}</style><main><div class="tag">HDM-4 / INTELIGÊNCIA DE RESULTADOS / V1.5.2</div><h1>Comparação de estudos</h1><p>'+escape(c['study'])+'</p><p class="note">Horizonte '+str(c['years'][0])+'–'+str(c['years'][-1])+' | taxa de desconto '+fmt(c['discount'])+'% a.a. | valores monetários em R$ milhões.</p><div class="grid">'+cards+'</div><section><h2>Resumo econômico</h2><table><thead><tr>'+heads+'</tr></thead><tbody>'+body+'</tbody></table>'+alerts+'</section>'+plots+'<section><h2>Benefício líquido anual</h2>'+annualtable+'</section><p class="note">VPL estimado: primeiro ano t=0; não substitui indicador oficial HDM-4. Velocidade: média simples das quatro categorias, sem ponderação. A ausência de alertas não implica aprovação técnica.</p></main></html>'
+ return '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HDM-4 | Comparação</title><style>body{margin:0;background:#f2f5f9;color:#263548;font:15px Arial,sans-serif}main{max-width:1120px;margin:auto;padding:32px}h1{font-size:30px;margin:8px 0}.tag{color:#087f74;font-weight:700;letter-spacing:1.4px;font-size:12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}.kpi,section{background:#fff;border:1px solid #dce4ed;border-radius:14px;padding:18px;margin:14px 0}.kpi h2{font-size:27px;margin:14px 0 4px}.kpi p{color:#64748b}small{color:#64748b}hr{border:0;border-top:1px solid #e2e8f0}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:10px;border-bottom:1px solid #e2e8f0;text-align:right}td:first-child,th:first-child{text-align:left}.note{color:#64748b;line-height:1.6}@media(max-width:650px){main{padding:12px}section{padding:8px;overflow:auto}}</style><main><div class="tag">HDM-4 / INTELIGÊNCIA DE RESULTADOS / V1.5.3</div><h1>Comparação de estudos</h1><p>'+escape(c['study'])+'</p><p class="note">Cenário de sensibilidade: '+escape(c.get('sensitivity','não registrado no ZIP legado'))+'</p><p class="note">Horizonte '+str(c['years'][0])+'–'+str(c['years'][-1])+' | taxa de desconto '+fmt(c['discount'])+'% a.a. | valores monetários em R$ milhões.</p><div class="grid">'+cards+'</div><section><h2>Resumo econômico</h2><table><thead><tr>'+heads+'</tr></thead><tbody>'+body+'</tbody></table>'+alerts+'</section><section><h2>Cronograma de capital observado por seção</h2>'+schedtable+'<p class="note">Primeiro e último anos de capital positivo; não equivalem necessariamente a datas contratuais.</p></section>'+plots+'<section><h2>Benefício líquido anual</h2>'+annualtable+'</section><p class="note">VPL estimado: primeiro ano t=0; não substitui indicador oficial HDM-4. Velocidade: média simples das quatro categorias, sem ponderação. A ausência de alertas não implica aprovação técnica.</p></main></html>'
 
 def show_dashboard(st,scope='standalone'):
  st.subheader('10 — Comparar resultados originais e retificados')

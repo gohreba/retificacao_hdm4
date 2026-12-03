@@ -5,6 +5,7 @@ import csv, io, json, re, math, hashlib, unicodedata, zipfile
 from collections import defaultdict
 KINDS={'agency':'Road Agency and User Cost Streams (Undiscounted)', 'comparison':'Comparison of Cost Streams (Undiscounted)', 'speed':'MT Vehicle Operating Speed Averages', 'ruc':'MT RUC Summary per veh-km by Vehicle'}
 CLASSES={'VL','ON','VC1','VC2'}
+SENSITIVITY={'no sensitivity analysis conducted','base sensitivity scenario'}
 AGENCY=('capital','recurrent','special','rac','voc','time','nmt','accidents','ruc','social','transport')
 COMP=('capital','recurrent','special','voc_normal','time_normal','nmt_normal','voc_generated','time_generated','nmt_generated','accidents','social','net')
 
@@ -36,12 +37,13 @@ def parse_grid(grid,kind):
  if kind in ('agency','comparison'):need(any(norm(v)=='real (millions)' for r in grid[:16] for v in r),'Unidade monetária diferente de Real (millions).')
  if kind=='ruc':need(any(norm(v)=='real' for r in grid[:16] for v in r),'Unidade RUC não reconhecida.')
  starts=[i for i,r in enumerate(grid) if norm(r[0])=='section:'];need(starts,'Nenhuma seção identificada.')
- records=[];lengths={};descriptions={};blocks=set();keys=set()
+ records=[];lengths={};descriptions={};blocks=set();keys=set();sensitivity=set()
  for j,start in enumerate(starts):
   block=grid[start:starts[j+1] if j+1<len(starts) else len(grid)]
   sec=find_value(block,'Sect ID:');alt=find_value(block,'Alternative:').upper();length=find_value(block,'Length:');desc=find_value(block,'Section:')
   need(sec and alt in ('BASE','PROJETO') and desc,'Seção/alternativa incompatível.')
-  need(norm(find_value(block,'Sensitivity:'))=='no sensitivity analysis conducted','Relatório de sensibilidade não suportado.')
+  scenario=norm(find_value(block,'Sensitivity:'));need(scenario in SENSITIVITY,'Cenário de sensibilidade não suportado: '+(scenario or 'ausente')+'. Exporte somente o cenário de referência.');sensitivity.add(scenario)
+  need(len(sensitivity)==1,'Cenários de sensibilidade misturados no relatório.')
   need((sec,alt) not in blocks,'Bloco duplicado: '+sec+'/'+alt);blocks.add((sec,alt))
   km=number(length.lower().replace('km','').strip());need(km>0,'Extensão inválida.')
   need(sec not in lengths or abs(lengths[sec]-km)<1e-8,'Extensão divergente por seção.');lengths[sec]=km;descriptions[sec]=desc
@@ -74,7 +76,7 @@ def parse_grid(grid,kind):
  expected={(s,a,y) for s in lengths for a in alts for y in years}
  if kind in ('speed','ruc'):expected={(*k,c) for k in expected for c in CLASSES}
  need(keys==expected,'Relatório incompleto ou com alternativas inesperadas.')
- return {'kind':kind,'study':study,'date':date,'lengths':lengths,'descriptions':descriptions,'years':years,'records':records,'discount':find_value(grid[:16],'Discount rate:')}
+ return {'kind':kind,'sensitivity':next(iter(sensitivity)),'study':study,'date':date,'lengths':lengths,'descriptions':descriptions,'years':years,'records':records,'discount':find_value(grid[:16],'Discount rate:')}
 
 def parse_xls(data,kind):
  import xlrd
@@ -86,14 +88,28 @@ def parse_xls(data,kind):
   return {**parse_grid([sh.row_values(i) for i in range(sh.nrows)],kind),'sha256':hashlib.sha256(data).hexdigest()}
  finally:wb.release_resources()
 
+def capital_schedule(c):
+ """Observed positive capital in the project alternative, not an inferred works trigger."""
+ rows=[]
+ for sec in c['sections']:
+  row={'secao':sec}
+  for v in ('original','retificado'):
+   active=sorted(r['ano'] for r in c['annual'] if r['versao']==v and r['secao']==sec and r['capital_projeto']>0.01)
+   row[v+'_inicio']=active[0] if active else None
+   row[v+'_fim']=active[-1] if active else None
+   row[v+'_anos']=len(active)
+  rows.append(row)
+ return rows
+
 def compare(original,retified,discount=12):
  need(0<=discount<=100,'Taxa inválida.')
  for batch in (original,retified):
   need(set(batch)==set(KINDS),'Carregue os quatro tipos de relatório.')
   ref=batch['agency']
   for k,r in batch.items():
-   need(norm(ref['study'])==norm(r['study']) and ref['date']==r['date'] and ref['years']==r['years'] and ref['lengths']==r['lengths'] and ref['descriptions']==r['descriptions'],'Relatórios do lote não pertencem à mesma simulação: '+k)
+   need(norm(ref['study'])==norm(r['study']) and ref['date']==r['date'] and ref['years']==r['years'] and ref['lengths']==r['lengths'] and ref['descriptions']==r['descriptions'] and ref['sensitivity']==r['sensitivity'],'Relatórios do lote não pertencem à mesma simulação: '+k)
  ref=original['agency'];new=retified['agency'];need(ref['years']==new['years'] and ref['lengths']==new['lengths'] and ref['descriptions']==new['descriptions'],'Horizontes/seções/extensões diferentes; comparação bloqueada.')
+ need(ref['sensitivity']==new['sensitivity'],'Cenários de sensibilidade diferentes entre original e retificado.')
  need(norm(ref['study'])==norm(new['study']),'Nomes de estudo diferentes; use relatórios do mesmo projeto/variante.')
  years=ref['years']; out={}; matched={}
  for kind in KINDS:
@@ -132,8 +148,11 @@ def compare(original,retified,discount=12):
  if summary['net']['original']>=0>summary['net']['retificado']:flags.append('Benefício líquido acumulado passou de não negativo para negativo.')
  if summary['voc_savings']['original']>=0>summary['voc_savings']['retificado']:flags.append('Economia acumulada de VOC mudou de sinal; investigar demanda/composição e comparabilidade das alternativas.')
  if summary['vpl_estimado']['retificado']<0:flags.append('VPL estimado negativo; conferir relatório descontado oficial.')
+ schedule=capital_schedule({'sections':ref['lengths'],'annual':annual})
+ ends={r['retificado_fim'] for r in schedule if r['retificado_fim'] is not None}
+ if len(ends)>1:flags.append('O último ano com investimento de capital difere entre seções do estudo retificado. Confira o cronograma por seção (não implica erro em todos os estudos).')
  if all(original[k].get('sha256')==retified[k].get('sha256') and original[k].get('sha256') for k in KINDS):flags.append('Os quatro arquivos dos lotes são idênticos.')
- return {'study':ref['study'],'dates':[ref['date'],new['date']],'years':years,'sections':ref['lengths'],'discount':discount,'annual':annual,'summary':bysec,'matched':matched,'flags':flags,'sources':{v:{k:{'sha256':r.get('sha256'),'date':r['date'],'arquivo':r.get('filename'),'discount_report':r['discount']} for k,r in batch.items()} for v,batch in [('original',original),('retificado',retified)]}}
+ return {'study':ref['study'],'sensitivity':ref['sensitivity'],'versao_comparador':'1.5.3','dates':[ref['date'],new['date']],'years':years,'sections':ref['lengths'],'discount':discount,'annual':annual,'summary':bysec,'matched':matched,'flags':flags,'sources':{v:{k:{'sha256':r.get('sha256'),'date':r['date'],'arquivo':r.get('filename'),'discount_report':r['discount'],'sensitivity':r['sensitivity']} for k,r in batch.items()} for v,batch in [('original',original),('retificado',retified)]}}
 
 def csv_bytes(rows):
  f=io.StringIO();w=csv.DictWriter(f,fieldnames=list(rows[0]),delimiter=';');w.writeheader();w.writerows(rows);return f.getvalue().encode('utf-8-sig')
