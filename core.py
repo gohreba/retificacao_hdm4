@@ -109,7 +109,9 @@ def load_project(data,code,selection=None,uploads=None):
    for k,c in zip(rates,'EFGH'):
     traffic.append({'secao':sec,'classe':k,'ano_base_planilha':int(t[f'D{r}']),'vmd_base':t[f'{c}{r}'],'ano_variacao_original':int(t[f'D{r+1}']),'normal_original':t[f'{c}{r+1}'],'atraido_original':t[f'{c}{r+2}'],'taxa':rates[k]})
   return {'project':p['name'],'project_mdb':variants[0],'network_mdb':networks[0],'workbook':books[0],'hashes':{role:sha(blobs[role]) for role in roles},'length':length,'budget':budget,'supervision_original':b[f'C{sup}'],'supervision_factor':b[f'E{sup}'],'supervision_cell':f'C{sup}','traffic':traffic}
-def canonical(s): return norm(s).replace('canteiro de obras','canteiro de obra')
+def canonical(s):
+ k=norm(s).replace('canteiro de obras','canteiro de obra')
+ return {'obras de arte correntes':'oac','obras de arte corrente':'oac','obras de arte especial':'oae','obras de arte especiais':'oae'}.get(k,k)
 def reconcile(project,measurement):
  orig={canonical(r['grupo']):r for r in project['budget']}; out=[]
  for m in measurement['rows']:

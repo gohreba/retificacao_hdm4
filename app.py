@@ -12,7 +12,7 @@ from onboarding import show_onboarding
 from logical import show_logical
 st.set_page_config(page_title='HDM-4 | Retificação de Estudos',layout='wide')
 st.title('HDM-4 | Retificação de Estudos')
-st.caption(f'v{APP_VERSION} • BNDES 1, 2 e 3 • Retificação e dashboard de resultados • originais protegidos • gravação SC-110 e SC-283 SEM RECAPE')
+st.caption(f'v{APP_VERSION} • BNDES 1, 2 e 3 • Retificação e dashboard de resultados • originais protegidos • 11 abas • perfis de gravação validados/condicionados')
 workmode=st.sidebar.radio('Modo de trabalho',['Retificar estudos','Comparar resultados','Quadros Lógicos Individuais'])
 if workmode=='Comparar resultados':
  show_results(st);st.stop()
