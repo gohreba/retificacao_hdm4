@@ -9,7 +9,7 @@ from dashboard import load_package, base_checks
 from budget import xml, dump, Q, R
 from lxml import etree as E
 
-VERSION='1.6.0'
+VERSION='1.6.1'
 # Exact individual sheet names, normalized as in core.xlsx_read. No general sheets.
 PROFILES={
  'SC-110':('sc-110, pomerode - pe da serra',('pomerode','pe da serra','variacao'),2021),
@@ -255,9 +255,14 @@ def show_logical(st,scope='standalone11',contract=None,code=None,template=None):
   if by is None:st.info('Ano histórico do modelo não será substituído por outro ano automaticamente.')
   pyears=[y for y in ys if y>=2027];require(pyears,'Sem ano pós-conclusão nos resultados.')
   py=st.selectbox('Ano PROJETO — primeiro ano de efeitos ou referência aprovada',pyears,key=token+'_proj')
-  typ=st.radio('Fonte dos pesos de tráfego',['Sem tráfego','CSV de AADT efetivo conferido','ZIP da aba 07 — projeção preliminar'],key=token+'_type')
-  traffic=None;source='';thash=None
-  if typ!='Sem tráfego':
+  typ=st.radio('Fonte dos pesos de tráfego',['Sem tráfego','CSV de AADT efetivo conferido','ZIP da aba 07 — projeção preliminar','Relatório XLS de AADT — mapeamento guiado'],key=token+'_type')
+  traffic=None;source='';thash=None;report_meta=[]
+  from report_inputs import guided, aggregate, show_dashboard
+  if typ.startswith('Relatório XLS'):
+   x=guided(st,c,'aadt',token+'_aadt')
+   if x:
+    traffic,meta=x;report_meta.append(meta);source='XLS AADT — '+meta['arquivo'];thash=meta['sha256']
+  elif typ!='Sem tráfego':
    planned=typ.startswith('ZIP');tf=st.file_uploader('Pacote da aba 07' if planned else 'CSV normalizado de AADT',type=['zip'] if planned else ['csv'],key=token+'_traffic_'+typ)
    if not planned:
     st.download_button('Baixar modelo CSV de tráfego',csv_out([dict(secao=s,classe=k,ano=y,vmd_base='',vmd_projeto='') for s,k,y in product(c['sections'],CLASSES,ys)]),file_name=f'aba11_{code}_modelo_trafego.csv',key=token+'_traffic_model')
@@ -283,11 +288,35 @@ def show_logical(st,scope='standalone11',contract=None,code=None,template=None):
    st.caption('Unidade do modelo: '+str(d.get('D'+str(rows['maintenance'])))+'; R$ milhões usa soma do período/1 milhão. R$/(veíc.dia) exige complemento externo. Não extrapolar anos faltantes.')
   sup=st.file_uploader('Complementos validados — IRI, CO₂, NS ou manutenção pendente (.csv, opcional)',type=['csv'],key=token+'_sup')
   st.download_button('Baixar modelo CSV de complementos',b'celula;valor;unidade;referencia;fonte\n',file_name=f'aba11_{code}_modelo_complementos.csv',key=token+'_supmodel')
-  preview=build_preview(raw,c,code,traffic,source,by,py,period,cost,days,rule,csv_read(sup.getvalue()) if sup else None)
+  supplements=csv_read(sup.getvalue()) if sup else []
+  with st.expander('Relatórios complementares XLS — importação guiada'):
+   for kind in ('iri','co2'):
+    if kind not in rows:continue
+    x=guided(st,c,kind,token+'_'+kind)
+    if not x:continue
+    data,meta=x;report_meta.append(meta);unit=str(d.get('D'+str(rows[kind])))
+    target_sheet=PROFILES[code][0]
+    with safe_zip(raw) as zz:
+     _,_,root=sheet_xml(zz,target_sheet);target_cells={n.get('r'):n for n in root.iter(Q('c'))}
+    interval=None
+    if kind=='co2':
+     if not st.checkbox('Definir período acumulado de emissões',key=token+'_co2period_on'):continue
+     interval=st.select_slider('Período de emissões (inclusive)',options=ys,value=(py,py),key=token+'_co2period')
+    for col,alt,y in [('F','BASE',by),('G','PROJETO',py)]:
+     if y is None:continue
+     addr=col+str(rows[kind])
+     if addr not in target_cells or target_cells[addr].find(Q('f')) is not None:
+      st.warning('Célula '+addr+' ausente ou com fórmula protegida; não será sobrescrita.');continue
+     years=list(range(interval[0],interval[1]+1)) if interval else [y]
+     val=aggregate(data,c,kind,meta['unidade'],alt,years,unit)
+     supplements.append({'celula':col+str(rows[kind]),'valor':str(val),'unidade':unit,'referencia':f'{years[0]}–{years[-1]}' if len(years)>1 else str(years[0]),'fonte':meta['arquivo']+' | SHA256 '+meta['sha256']+' | '+('IRI ponderado por extensão' if kind=='iri' else 'Soma anual por seção; conversão de massa para toneladas')})
+  preview=build_preview(raw,c,code,traffic,source,by,py,period,cost,days,rule,supplements)
   rr=preview[-1];valid=[r['celula'] for r in rr if r['proposto'] is not None];st.dataframe(rr,hide_index=True,use_container_width=True)
+  with st.expander('Dashboard dos indicadores — comparação por unidade',expanded=False):
+   show_dashboard(st,rr,token)
   st.metric('Células com proposta',len(valid));st.caption('As demais células permanecem no modelo sem validação. As descrições antigas e o QL Geral exigem revisão.')
   chosen=st.multiselect('Células a atualizar',valid,default=valid,key=token+'_selected_'+sha(json.dumps(rr,ensure_ascii=False).encode()))
-  settings={'base_year':by,'project_year':py,'period':period,'maintenance_rule':rule,'cost':cost,'days':days,'traffic_source':source,'sha_traffic':thash,'sha_complementos':sha(sup.getvalue()) if sup else None,'conciliacao_voc':checks}
+  settings={'base_year':by,'project_year':py,'period':period,'maintenance_rule':rule,'cost':cost,'days':days,'traffic_source':source,'sha_traffic':thash,'sha_complementos':sha(sup.getvalue()) if sup else None,'conciliacao_voc':checks,'relatorios_complementares':report_meta}
   if st.checkbox('Conferi projeto, fonte, pesos, referências, unidade e critérios; autorizo somente exportação preliminar parcial.',key=token+'_approved_'+sha(json.dumps([settings,chosen]).encode())) and chosen:
    result,bundle,name=export_logical(raw,c,code,preview,chosen,py,by,settings)
    st.download_button('Baixar cópia do modelo com quadro individual preenchido (.xlsx)',result,file_name=name,key=token+'_xlsx')

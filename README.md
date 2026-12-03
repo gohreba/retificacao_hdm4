@@ -1,3 +1,21 @@
+# HDM-4 | Retificação de Estudos — v1.6.1
+
+## Escopo desta atualização
+- Mantém o mecanismo já validado operacionalmente para os dois projetos BNDES 1; não altera as regras de gravação dos MDBs.
+- BNDES 2 e 3: cadastro, inventário, diagnóstico, inspeção e Quadro Lógico; **gravação continua bloqueada**. Não foram disponibilizados os MDBs exportados, planilhas Dados de Projeto HDM e medições desses projetos nesta sessão. Não reutilizar perfis SC-283 do BNDES 1 em Chapecó–Arvoredo.
+- Aba 04 dos novos projetos: anexe o relatório ORIGINAL Road Agency and User Cost Streams (Undiscounted) XLS. O sistema identifica os anos de capital positivo por seção e propõe duração até 2026. A proposta não comprova início de cada padrão; conferir vínculos e possíveis intervenções múltiplas. Aba 05 exporta diagnóstico, valores cacheados da planilha e cronograma (se disponíveis). Aba 08 exporta tabelas MDB e vínculos. É possível anexar insumos sem o ZIP do workspace.
+- Aba 11: importação guiada de relatórios XLS complementares de AADT, IRI e CO2/CO2e. **Não é reconhecimento universal de layout**: somente relatório com uma aba, blocos Section:, Sect ID:, Length:, Alternative:, Sensitivity:, Study Name: e Run Date: compatíveis com a aba 10; uma linha por ano, cobertura integral das seções/alternativas/anos, AADT com classes VL/ON/VC1/VC2. Selecione as colunas pelo número (começando em 1), verifique os cabeçalhos e confirme a unidade/grandeza. Se não compatível, use o CSV normalizado/conferido ou envie o XLS para mapeamento. Não confundir AADT de tráfego normal com tráfego total, nem taxas de emissão por veículo-km com massa anual.
+- IRI: média ponderada pela extensão em m/km do ano de referência escolhido. CO2: soma de massa anual por seção para período expressamente selecionado; kg convertidos em t. CO2 e CO2 equivalente são tratados como grandezas distintas; não converter sem fatores aprovados. A escolha de agregação e período exige aprovação. Preserva fórmulas protegidas e referências históricas. As fontes complementares, hashes, colunas e unidades são registrados na auditoria. O CSV manual continua disponível; não duplicar o mesmo indicador por dois métodos.
+- Dashboard da aba 11: cobertura de células e gráficos por indicador/unidade, com proposta e valor original numérico quando disponível. Os valores originais não são revalidados e podem ter datas diferentes. Não confundir cobertura de células com aprovação do quadro.
+
+## Implantação e teste
+Extraia todo o ZIP na raiz do GitHub, substitua os arquivos e reinicie o Streamlit. Cabeçalho v1.6.1. Novo módulo `report_inputs.py` e testes `test_report_inputs.py`. Os demais módulos continuam disponíveis. `python -m unittest discover -v`: 55 testes aprovados no ambiente de desenvolvimento (47 anteriores e 8 novos). Os novos leitores foram testados com matrizes sintéticas, não relatórios XLS reais de AADT/IRI/emissões. O parser de produção usa xlrd, indisponível localmente, assim como Streamlit. A interface publicada, importação efetiva XLS, gravação binária e simulação HDM-4 precisam de validação. Nenhum dado privado está incluído no ZIP.
+
+## Próximo passo BNDES 2
+Para os quatro projetos, enviar o Workspace ZIP com Project MDB, Road Network MDB e ImprovStds.mdb exportados (ou anexos individuais), Dados de Projeto HDM original, última medição SICOP e relatório original de custos anuais. Gerar aba 05 e aba 08 para cada projeto. Não usar Quadro Lógico como entrada da retificação; é modelo de saída. A gravação será habilitada somente após mapear os insumos e validar as diferenças por projeto.
+
+---
+## Histórico v1.6.0
 # HDM-4 | Retificação de Estudos — v1.6.0
 
 ## Nova aba 11 — Quadros Lógicos Individuais
