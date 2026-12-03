@@ -31,11 +31,41 @@ def db_fingerprint(db):
 # Fingerprints of the inspection CSVs; no private table contents distributed.
 DB_FINGERPRINTS = {'projeto': '4a0cf41287c7eb1a5bcf09f140941d98687b31632098c32b0ab004caf72b6b35', 'rede': '760eaea04d55f40e2a5dc32de22acd135d73f257a2f400dcc325afc86806d66f', 'padroes': '5c1a4f9a8cbcd738d2ee5ccf01a4ee2fd88bcbcf74e8b6ceebfad1ddb32acff7'}
 
+# Segunda inspeção real (03/12/2026), revisão do conjunto de originais.
+# A manutenção 2/0 teve MIN_INTVL alterado. Não equivaler à primeira base.
+DB_FINGERPRINTS_REV2 = {**DB_FINGERPRINTS,
+ 'projeto':'a714df8d408503286d1eb6bb23641a418fa299b073fa35a9ca269be1279ca797',
+ 'padroes':'1929dc72613a4951e1906c43b4c6e8efcddb5ff69855af7844fe170d0de60fb7'}
+REV2_HASHES = {'projeto':'309e1901ca1ea01297cb53bca642ef6bfc6a1e1684256aa45c0c5ae6433a4d00',
+ 'rede':'1ddea9629aa5ed1f8969f9d072ef7d8f1e007c9aea2fb8cff64c338b005fc189',
+ 'padroes':'0279fc4897124fd3483926a77fdf6bf9470b3730b974eb9ee124786ad4612e84'}
+REV2_DIFFS = [
+ {'tabela':'Project','registro':'0','campo':'NETWORK','anterior':'BNDES 2023 - SC-283, Chapecó - Entr. Arvoredo','atual':'SC-283, Chapecó - Entr. Arvoredo','impacto':'Conferir vínculo da rede'},
+ {'tabela':'Project','registro':'0','campo':'NUMSENSCEN','anterior':'2','atual':'1','impacto':'Cenários de sensibilidade'},
+ {'tabela':'Works','registro':'MAINTSTDID=2 / WORK_ID=0','campo':'MIN_INTVL','anterior':'0','atual':'1','impacto':'Manutenção usada na BASE e PROJETO; exige nova execução original'},
+ {'tabela':'Improves','registro':'IDs 0 a 3','campo':'Todos','anterior':'Iguais','atual':'Iguais','impacto':'Custos e cronogramas originais preservados'},
+ {'tabela':'Improves','registro':'Demais projetos','campo':'Registros','anterior':'3','atual':'19','impacto':'Padrões não vinculados; preservar integralmente'},
+ {'tabela':'Tráfego e rede','registro':'Todas as tabelas inspecionadas','campo':'Todos','anterior':'Iguais','atual':'Iguais','impacto':'Plano de tráfego pode ser preparado'}]
+
 def check_db_identity(dbs):
  for k in ('projeto','rede','padroes'):
   need(k in dbs,'MDB ausente: '+k)
-  db=dbs[k]
-  need(db['sha256']==HASHES[k] or db_fingerprint(db)==DB_FINGERPRINTS[k], 'MDB '+k+': conteúdo/catalogo diferente da inspeção de referência. Exporte a nova inspeção na aba 08 para remapeamento antes de gravar.')
+ actual={k:db_fingerprint(dbs[k]) for k in DB_FINGERPRINTS}
+ if actual==DB_FINGERPRINTS:return 'referencia_1'
+ if actual==DB_FINGERPRINTS_REV2:return 'referencia_2'
+ for k in actual:
+  need(actual[k] in (DB_FINGERPRINTS[k],DB_FINGERPRINTS_REV2[k]), 'MDB '+k+': conteúdo/catálogo não corresponde a nenhuma inspeção conferida. Exporte nova inspeção na aba 08.')
+ raise ValueError('MDBs de revisões diferentes. Utilize um conjunto coerente da mesma exportação do workspace original.')
+
+def baseline_gate(revision, report_hash, confirmed, evidence):
+ """Revision 2 can plan, but writing needs new original run and provenance."""
+ if revision!='referencia_2':return []
+ errors=[]
+ if not report_hash or report_hash==HASHES['relatorio_original']:
+  errors.append('Aba 04: relatório original anterior à nova inspeção. Rode o estudo ORIGINAL com o conjunto atual (sem retificação) e anexe o novo relatório de custos.')
+ if not confirmed or not str(evidence).strip():
+  errors.append('Aba 04: confirme a revisão dos originais e registre a fonte/data da nova simulação de referência.')
+ return errors
 
 def budget_profile(w,m,workbook_hash=None):
  b=w['orcamento'];g=w['caracteristicas das rodovias'];need(m['contract']=='CT-00124/2021' and norm(b['C2'])=='ct-124/2021','Contrato da medição/planilha incompatível com CT-00124/2021.')

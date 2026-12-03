@@ -22,7 +22,7 @@ def original_schedule(report,code):
  return active
 
 def show_onboarding(st,contract,code,ctx,tabs):
- from arvoredo import CODE, profile, validate_budget_inputs, validate_schedule, checked_dbs, traffic_plan, improvement_plan, HASHES, CLASSES
+ from arvoredo import CODE, profile, validate_budget_inputs, validate_schedule, checked_dbs, traffic_plan, improvement_plan, HASHES, CLASSES, check_db_identity, baseline_gate, REV2_DIFFS, REV2_HASHES
  from budget_ui import show_budget_diagnostic, show_budget_retification
  from traffic import load_budget_package
  from workflow_ui import show_traffic_series, show_schedule_header, show_schedule_evidence
@@ -33,7 +33,7 @@ def show_onboarding(st,contract,code,ctx,tabs):
  enabled=code==CODE
  inv=ctx['inv'];names=ctx['names'];blobs=ctx['blobs'];pdf=ctx['pdf'];ql=ctx['ql'];report=ctx['report'];token=ctx['token']
  t1,t2,t3,t4,t5,t6,t7,t8,t9,t10,t11=tabs
- info={'versao':'1.6.4','contrato_bndes':contract,'projeto_codigo':code,'projeto':CATALOG[contract][code],'status':'DIAGNOSTICO_PRELIMINAR','arquivos':{r:{'nome':names[r],'sha256':sha(b)} for r,b in blobs.items()},'inventario':inv}
+ info={'versao':'1.6.5','contrato_bndes':contract,'projeto_codigo':code,'projeto':CATALOG[contract][code],'status':'DIAGNOSTICO_PRELIMINAR','arquivos':{r:{'nome':names[r],'sha256':sha(b)} for r,b in blobs.items()},'inventario':inv}
  with t1:
   st.info('Retificação preliminar de Chapecó–Arvoredo, condicionada à validação dos insumos.' if enabled else 'Perfil de gravação ainda não validado: diagnóstico e comparação disponíveis; bloqueios específicos dentro das abas.')
   st.subheader(CATALOG[contract][code])
@@ -50,7 +50,7 @@ def show_onboarding(st,contract,code,ctx,tabs):
    try:
     info['medicao']=parse_pdf(blobs['medicao']);st.write('Contrato / medição:',info['medicao']['contract'],info['medicao']['measurement'],info['medicao']['date'])
    except Exception as e:info['erro_medicao']=str(e);st.warning('Layout de medição ainda não reconhecido: '+str(e))
- wb=None; measurement=None; bp=None; dbs=None; summary=None; budget_zip=None; traffic_ops=None; improvement_ops=None; detail=None; series=None; schedule_rows=None; plan_rows=None
+ wb=None; measurement=None; bp=None; dbs=None; summary=None; budget_zip=None; traffic_ops=None; improvement_ops=None; detail=None; series=None; schedule_rows=None; plan_rows=None; revision=None; revision_evidence=""; baseline_errors=[]
  if 'planilha' in blobs:
   try:wb=xlsx_read(blobs['planilha'])
   except Exception:pass
@@ -93,10 +93,18 @@ def show_onboarding(st,contract,code,ctx,tabs):
   else:
    try:
     checked_dbs(dbs)
+    revision=check_db_identity(dbs)
+    info['revisao_mdb']=revision
     with t1:
-     if any(actual_hashes[k]!=HASHES[k] for k in ('projeto','rede','padroes')):
-      st.warning('MDB com hash novo, mas catálogo e tabelas inspecionadas iguais à referência. As tabelas não incluídas na inspeção antiga não puderam ser comparadas historicamente.')
-      if not st.checkbox('Confirmo que o MDB com hash diferente é uma reexportação dos mesmos originais, sem mudanças de conteúdo nas tabelas não inspecionadas.',key='b2reexport_'+token):mdb_errors.append('Aba 01: confirme a reexportação dos MDBs com hash diferente.')
+     if revision=='referencia_2':
+      info['divergencias_referencia']=REV2_DIFFS
+      st.warning('Segunda inspeção reconhecida. Tráfego e rede iguais; mudança na manutenção de referência. Planejamento preliminar liberado após confirmação; gravação exige nova simulação original na aba 04.')
+      st.dataframe(REV2_DIFFS,hide_index=True,use_container_width=True)
+     ref_hashes=REV2_HASHES if revision=='referencia_2' else HASHES
+     if any(actual_hashes[k]!=ref_hashes[k] for k in ('projeto','rede','padroes')) or revision=='referencia_2':
+      st.caption('As tabelas não incluídas na inspeção não puderam ser comparadas historicamente.')
+      msg=('Confirmo que os três MDBs correspondem à segunda inspeção do estudo original, sem retificação; estou ciente das diferenças registradas.' if revision=='referencia_2' else 'Confirmo que o MDB com hash diferente é uma reexportação dos mesmos originais, sem mudanças de conteúdo nas tabelas não inspecionadas.')
+      if not st.checkbox(msg,key='b2reexport_'+token+revision+''.join(actual_hashes[k] for k in ('projeto','rede','padroes'))):mdb_errors.append('Aba 01: confirme a revisão dos MDBs originais.')
      else:st.success('Perfil MDB compatível com a inspeção de referência.')
    except Exception as e:mdb_errors.append(str(e))
   if wb is None:traffic_errors.append('Planilha original de tráfego não lida.')
@@ -129,9 +137,17 @@ def show_onboarding(st,contract,code,ctx,tabs):
    except Exception as e:info['erro_relatorio_original']=str(e);schedule_errors.append('Relatório original não validado: '+str(e));st.warning(schedule_errors[-1])
   else:schedule_errors.append('Anexe o relatório de custos original acima.');st.info(schedule_errors[-1])
   if schedule_rows:st.success('Cronograma original conferido por seção. A confirmação individual da terceira faixa ocorre na aba 08.')
+  if revision=='referencia_2':
+   st.warning('MIN_INTVL da manutenção rotineira (padrão 2) mudou de 0 para 1. O relatório anterior não comprova a BASE atual. Execute novamente o original, sem retificar, e anexe o relatório desta execução no painel de insumos.')
+   revision_evidence=st.text_input('Fonte/data da simulação ORIGINAL com os MDBs da segunda inspeção',key='rev2_evidence_'+token+str(actual_hashes.get('relatorio_original')))
+   rev_ok=st.checkbox('Confirmei no HDM-4 a rede vinculada, o cenário Base Sensitivity e os padrões de manutenção atuais. O relatório anexado foi gerado com estes originais antes da retificação.',key='rev2_report_ok_'+token+''.join(actual_hashes.get(k,'') for k in ('projeto','rede','padroes','relatorio_original')))
+   baseline_errors=baseline_gate(revision,actual_hashes.get('relatorio_original'),rev_ok,revision_evidence)
+   for reason in baseline_errors:st.warning(reason)
+   info['referencia_revisada']={'fonte':revision_evidence,'confirmada':rev_ok,'bloqueios':baseline_errors}
+
  with t5:
   st.caption('Diagnóstico dos arquivos selecionados. Não confirma mapeamento nem executa alterações.')
-  info['bloqueios']={'orcamento':budget_errors if budget_errors else ([] if budget_valid else ['Conciliação não aprovada']), 'mdb':mdb_errors,'trafego':traffic_errors,'cronograma':schedule_errors}
+  info['bloqueios']={'orcamento':budget_errors if budget_errors else ([] if budget_valid else ['Conciliação não aprovada']), 'mdb':mdb_errors,'trafego':traffic_errors,'cronograma':schedule_errors,'referencia_original':baseline_errors}
   out=BytesIO()
   with ZipFile(out,'w',ZIP_DEFLATED) as zz:
    zz.writestr('diagnostico.json',json.dumps(info,ensure_ascii=False,indent=2))
@@ -171,7 +187,7 @@ def show_onboarding(st,contract,code,ctx,tabs):
       with ZipFile(out,'w',ZIP_DEFLATED) as zz:
        with ZipFile(BytesIO(budget_zip)) as bz:
         for n in bz.namelist():zz.writestr(n,bz.read(n))
-       zz.writestr('auditoria_trafego.json',json.dumps({'projeto':CATALOG[contract][code],'efeitos':2027,'conclusao':2026,'fonte':source,'sha_originais':actual_hashes,'observacao':'CSV de tráfego previsto, Excel somente orçamento; período 2026–2035'},ensure_ascii=False,indent=2));zz.writestr('trafego_anual_base_projeto.csv',csv_data(series));zz.writestr('trafego_2027_por_classe.csv',csv_data(detail));zz.writestr('operacoes_trafego.json',json.dumps(traffic_ops,ensure_ascii=False,indent=2))
+       zz.writestr('auditoria_trafego.json',json.dumps({'projeto':CATALOG[contract][code],'efeitos':2027,'conclusao':2026,'fonte':source,'revisao_mdb':revision,'sha_originais':actual_hashes,'observacao':'CSV de tráfego previsto, Excel somente orçamento; período 2026–2035'},ensure_ascii=False,indent=2));zz.writestr('trafego_anual_base_projeto.csv',csv_data(series));zz.writestr('trafego_2027_por_classe.csv',csv_data(detail));zz.writestr('operacoes_trafego.json',json.dumps(traffic_ops,ensure_ascii=False,indent=2))
       st.download_button('Baixar orçamento e plano de tráfego',out.getvalue(),file_name=f'aba7_{code}_orcamento_trafego_PRELIMINAR.zip',key='b2trafzip_'+token)
      if not traffic_ok:traffic_ops=None
     except Exception as e:traffic_ops=None;st.error(str(e))
@@ -206,14 +222,14 @@ def show_onboarding(st,contract,code,ctx,tabs):
  with t9:
   st.subheader('09 — Gerar MDBs retificados | '+CATALOG[contract][code])
   if not enabled:st.warning('Perfil ainda não validado para este projeto. Exporte diagnóstico da aba 05 e inspeção da aba 08. Nenhum MDB será alterado.')
-  elif mdb_errors or schedule_errors or not (budget_zip and traffic_ops and improvement_ops):
-   for reason in mdb_errors+schedule_errors+([] if budget_zip else ['Aba 06/07: orçamento não aprovado ou carregado.'])+([] if traffic_ops else ['Aba 07: tráfego não aprovado.'])+([] if improvement_ops else ['Aba 08: plano dos Improvements não aprovado.']):st.error(reason)
+  elif mdb_errors or schedule_errors or baseline_errors or not (budget_zip and traffic_ops and improvement_ops):
+   for reason in mdb_errors+schedule_errors+baseline_errors+([] if budget_zip else ['Aba 06/07: orçamento não aprovado ou carregado.'])+([] if traffic_ops else ['Aba 07: tráfego não aprovado.'])+([] if improvement_ops else ['Aba 08: plano dos Improvements não aprovado.']):st.error(reason)
    st.caption('A gravação depende da validação de cada etapa. Reexportações com hash novo exigem correspondência do catálogo e das tabelas inspecionadas e confirmação explícita na aba 01.')
   else:
    ops=traffic_ops+improvement_ops;st.dataframe([{**o,'key':str(o['key'])} for o in ops],hide_index=True);st.warning('Teste preliminar em workspace isolado. WorkStds.mdb contém manutenção e padrões de outros projetos; serão preservados, mas não importe todo o arquivo em workspace compartilhado. Verifique o separador decimal ponto no intl.cpl.')
-   opkey=sha(json.dumps({'ops':ops,'hashes':actual_hashes,'custos':summary,'fonte':evidence,'manutencao':maint,'trafego':source},sort_keys=True).encode());auth=st.checkbox('Confirmo a hipótese de tráfego, cronograma e custos e autorizo somente cópias para teste isolado.',key='b2write_'+token+opkey)
+   opkey=sha(json.dumps({'ops':ops,'hashes':actual_hashes,'custos':summary,'fonte':evidence,'referencia_revisada':info.get('referencia_revisada'),'manutencao':maint,'trafego':source},sort_keys=True).encode());auth=st.checkbox('Confirmo a hipótese de tráfego, cronograma e custos e autorizo somente cópias para teste isolado.',key='b2write_'+token+opkey)
    if auth:
-    st.download_button('Baixar plano de gravação (JSON)',json.dumps({'status':'PRELIMINAR','sha_originais':actual_hashes,'operacoes':ops,'fonte_cronograma':evidence,'fonte_trafego':source,'manutencao':maint},ensure_ascii=False,indent=2),file_name=f'aba9_{code}_v164_plano_mdb_PRELIMINAR.json',key='b2plan_'+token)
+    st.download_button('Baixar plano de gravação (JSON)',json.dumps({'status':'PRELIMINAR','sha_originais':actual_hashes,'operacoes':ops,'fonte_cronograma':evidence,'referencia_revisada':info.get('referencia_revisada'),'fonte_trafego':source,'manutencao':maint},ensure_ascii=False,indent=2),file_name=f'aba9_{code}_v165_plano_mdb_PRELIMINAR.json',key='b2plan_'+token)
     if st.button('Gerar e verificar MDBs retificados',key='b2go_'+token+opkey):
      st.session_state.pop('_b2_output',None)
      try:
@@ -223,7 +239,7 @@ def show_onboarding(st,contract,code,ctx,tabs):
       # Refuse unknown dependent records before changing period keys.
       for n,t in all_dbs['projeto']['tables'].items():
        if n not in ('Prj_divPeriods','Prj_sectPeriodsDiv','Prj_sectPeriodsDivVals') and 'DIVPD_ID' in t['columns'] and t['rows']:raise ValueError('Dependência adicional de período: '+n)
-      result={};audit={'versao':'1.6.4','status':'PRELIMINAR_TESTE_ISOLADO','sha_originais':actual_hashes,'hashes_referencia':HASHES,'fonte_trafego':source,'fonte_cronograma':evidence,'manutencao':maint,'custos':summary,'operacoes':ops}
+      result={};audit={'versao':'1.6.5','status':'PRELIMINAR_TESTE_ISOLADO','sha_originais':actual_hashes,'hashes_referencia':REV2_HASHES if revision=='referencia_2' else HASHES,'revisao_mdb':revision,'referencia_revisada':info.get('referencia_revisada'),'fonte_trafego':source,'fonte_cronograma':evidence,'manutencao':maint,'custos':summary,'operacoes':ops}
       for k in ('projeto','padroes'):
        subset=[o for o in ops if o['role']==k];apply_expected(all_dbs[k],subset);result[k]=write_copy(blobs[k],subset);verify_database(all_dbs[k],read_all(result[k]),subset)
       result['rede']=blobs['rede'];audit['sha_retificados']={k:sha(v) for k,v in result.items()};audit['verificacao']='Releitura integral das tabelas; rede preservada byte a byte.'
@@ -234,7 +250,7 @@ def show_onboarding(st,contract,code,ctx,tabs):
       st.session_state['_b2_output']=(opkey,out.getvalue())
      except Exception as e:st.error('Gravação bloqueada: '+str(e))
     saved=st.session_state.get('_b2_output')
-    if saved and saved[0]==opkey:st.success('Cópias gravadas e relidas. Simulação HDM-4 ainda não validada.');st.download_button('Baixar MDBs retificados',saved[1],file_name=f'aba9_{code}_v164_MDB_retificados_PRELIMINAR.zip',key='b2dl_'+token)
+    if saved and saved[0]==opkey:st.success('Cópias gravadas e relidas. Simulação HDM-4 ainda não validada.');st.download_button('Baixar MDBs retificados',saved[1],file_name=f'aba9_{code}_v165_MDB_retificados_PRELIMINAR.zip',key='b2dl_'+token)
  with t10:
   show_results(st,'onboard10_'+code)
  with t11:

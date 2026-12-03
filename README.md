@@ -1,4 +1,12 @@
-# HDM-4 | Retificação de Estudos — v1.6.4
+# HDM-4 | Retificação de Estudos — v1.6.5
+
+## Mudanças na v1.6.5 — segunda inspeção de Chapecó–Arvoredo
+
+- Reconhece os dois conjuntos de inspeções efetivamente conferidos, usando as assinaturas de conteúdo e catálogo de cada conjunto. Não aceita mistura de revisões ou novos conteúdos não inspecionados.
+- Exibe diferenças específicas da segunda inspeção: NETWORK, NUMSENSCEN, padrões compartilhados e MIN_INTVL da manutenção rotineira vinculada à BASE e PROJETO. A rede, as tabelas de tráfego e os quatro Improvements do projeto são iguais.
+- Permite preparar os planos preliminares das abas 07/08 após confirmação na aba 01. A aba 09 exige nova execução ORIGINAL dos MDBs da segunda inspeção (sem retificação), relatório de custos com hash distinto do anterior, confirmação explícita e registro da fonte/data na aba 04. Hash distinto não prova sozinho a procedência: a confirmação é necessária.
+- Preserva os métodos anteriores, não reverte automaticamente a manutenção e não modifica os outros projetos. Ainda não há remapeamento genérico de qualquer MDB; novas diferenças não examinadas permanecem bloqueadas.
+- Na comparação aba 10 use o novo conjunto de relatórios originais, incluindo os quatro relatórios da mesma execução; não compare com relatórios antigos produzidos com outra manutenção.
 
 ## Mudanças na v1.6.4 — orçamento compartilhado e validação por etapa
 - Abas 02 e 06 usam o mesmo componente `budget_ui.py` para BNDES 1/2/3. A aba 02 informa a conciliação automática e os bloqueios específicos; as quatro confirmações de orçamento e o tratamento de supervisão ficam na aba 06. `workflow_ui.py` compartilha a apresentação de séries anuais de tráfego e evidências de cronograma. A tela de entrada e as 11 abas continuam compartilhadas. Os controles técnicos próprios de cada perfil ainda diferem quando necessário; seis projetos sem perfil validado continuam em diagnóstico.

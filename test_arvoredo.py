@@ -73,3 +73,43 @@ class ArvoredoTests(unittest.TestCase):
   from workspace_ui import TAB_LABELS
   self.assertEqual(len(TAB_LABELS),11)
   self.assertEqual([x[:2] for x in TAB_LABELS],[f'{i:02}' for i in range(1,12)])
+
+class ArvoredoRevision2Tests(unittest.TestCase):
+ @classmethod
+ def setUpClass(cls):
+  ArvoredoTests.setUpClass.__func__(cls)
+  path=Path(__file__).resolve().parent.parent/'aba8_B2_SC-283_inspecao_mdb (1).zip'
+  if not path.exists():raise unittest.SkipTest('Segunda inspeção contratual não distribuída.')
+  with zipfile.ZipFile(path) as z:
+   cls.rev={}
+   for role in ('projeto','rede','padroes'):
+    tables={}
+    for n in z.namelist():
+     if n.startswith('inspecao/'+role+'/') and n.endswith('.csv'):
+      reader=csv.DictReader(io.StringIO(z.read(n).decode('utf-8-sig')),delimiter=';');name=Path(n).stem;tables[name]={'columns':reader.fieldnames,'rows':list(reader),'actual':name}
+    cls.rev[role]={'tables':tables,'catalog':json.loads(z.read('inspecao/'+role+'_catalogo.json')),'sha256':REV2_HASHES[role]}
+ def test_revision_recognized(self):
+  self.assertEqual(check_db_identity(self.rev),'referencia_2')
+  self.assertEqual(check_db_identity(self.dbs),'referencia_1')
+ def test_traffic_same(self):
+  for source in ('mdb','excel'):
+   self.assertEqual(traffic_plan(self.rev,self.w,source),traffic_plan(self.dbs,self.w,source))
+ def test_improvements_same_and_other_patterns_preserved(self):
+  args=(self.summary,{'0':2024,'1':2023,'2':2023,'3':2025},'postergar')
+  ops,plan=improvement_plan(self.rev,*args);self.assertEqual((ops,plan),improvement_plan(self.dbs,*args))
+  old=self.rev['padroes']; subset=[o for o in ops if o['role']=='padroes'];new=apply_expected(old,subset)
+  self.assertTrue(verify_database(old,new,subset))
+  self.assertEqual(rows(old,'Works'),rows(new,'Works'))
+  self.assertEqual([r for r in rows(old,'Improves') if r['IMPSTD_ID'] not in ('0','1','2','3')],[r for r in rows(new,'Improves') if r['IMPSTD_ID'] not in ('0','1','2','3')])
+ def test_block_mixed_revisions(self):
+  d=copy.deepcopy(self.rev);d['padroes']=self.dbs['padroes']
+  with self.assertRaisesRegex(ValueError,'revisões diferentes'):check_db_identity(d)
+ def test_block_unknown_maintenance(self):
+  d=copy.deepcopy(self.rev);next(r for r in rows(d['padroes'],'Works') if r['MAINTSTDID']=='2' and r['WORK_ID']=='0')['MIN_INTVL']='2'
+  with self.assertRaisesRegex(ValueError,'MDB padroes'):check_db_identity(d)
+ def test_new_baseline_required(self):
+  self.assertTrue(baseline_gate('referencia_2',HASHES['relatorio_original'],True,'origem'))
+  self.assertTrue(baseline_gate('referencia_2','new',False,'origem'))
+  self.assertTrue(baseline_gate('referencia_2','new',True,''))
+  self.assertFalse(baseline_gate('referencia_2','new',True,'origem'))
+  self.assertFalse(baseline_gate('referencia_1',HASHES['relatorio_original'],False,''))
