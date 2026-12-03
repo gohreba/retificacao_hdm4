@@ -7,17 +7,22 @@ from improvements import show_improvements
 from mdb_writer import VERSION, show_writer
 from results import show_results
 from dashboard import VERSION as APP_VERSION
+from catalog import CATALOG
+from onboarding import show_onboarding
 st.set_page_config(page_title='HDM-4 | Retificação de Estudos',layout='wide')
 st.title('HDM-4 | Retificação de Estudos')
-st.caption(f'v{APP_VERSION} • BNDES 1 • Retificação e dashboard de resultados • originais protegidos • gravação SC-110 e SC-283 SEM RECAPE')
+st.caption(f'v{APP_VERSION} • BNDES 1, 2 e 3 • Retificação e dashboard de resultados • originais protegidos • gravação SC-110 e SC-283 SEM RECAPE')
 if st.sidebar.radio('Modo de trabalho',['Retificar estudos','Comparar resultados'])=='Comparar resultados':
  show_results(st);st.stop()
-code=st.sidebar.selectbox('Projeto',list(PROJECTS),format_func=lambda k:PROJECTS[k]['name'])
+contract=st.sidebar.selectbox('Contrato BNDES',list(CATALOG))
+code=st.sidebar.selectbox('Projeto',list(CATALOG[contract]),format_func=lambda k:CATALOG[contract][k],key='project_'+contract)
+if code not in PROJECTS:
+ st.subheader(CATALOG[contract][code]);show_onboarding(st,contract,code);st.stop()
 end=st.sidebar.number_input('Novo ano de conclusão',2026,2026,2026,disabled=True)
 st.sidebar.markdown('**Primeiro ano de efeitos: 2027**')
 st.info('Projeto ativo: '+PROJECTS[code]['name']+' | Contrato: '+PROJECTS[code]['contract'])
 a,b=st.columns(2)
-z=a.file_uploader('Workspace BNDES 1 (.zip)',type='zip',key='workspace')
+z=a.file_uploader('Workspace '+contract+' (.zip)',type='zip',key='workspace')
 pdf=b.file_uploader('Resumo de medição da obra (.pdf)',type='pdf',key='pdf_'+code)
 ql=st.file_uploader('Quadro Lógico (modelo de saída, opcional)',type='xlsx')
 if not z: st.info('Carregue o ZIP original (ou um ZIP com os arquivos exportados).');st.stop()
@@ -93,7 +98,7 @@ with t5:
  buf=io.BytesIO()
  with zipfile.ZipFile(buf,'w',zipfile.ZIP_DEFLATED) as out:
   out.writestr('diagnostico.json',json.dumps(report,ensure_ascii=False,indent=2));out.writestr('orcamento.csv',csv_bytes(rows));out.writestr('trafego_original.csv',csv_bytes(p['traffic']));out.writestr('trafego_previa.csv',csv_bytes(traffic));out.writestr('cronograma_previa.csv',csv_bytes(sched))
- st.download_button('Baixar diagnóstico e memória de cálculo',buf.getvalue(),file_name=code+'_diagnostico.zip',mime='application/zip')
+ st.download_button('Baixar diagnóstico e memória de cálculo',buf.getvalue(),file_name='aba5_'+code+'_diagnostico.zip',mime='application/zip')
 
 budget_ready=None
 with t6:
@@ -131,11 +136,11 @@ with t6:
    suffix='PRELIMINAR' if is_pre else 'PARA_CONFERENCIA'
    name=f'{code}_Dados_de_Projeto_HDM_Orcamento_{suffix}.xlsx'
    st.success('Cópia gerada e totais conciliados. Abra no Excel, confira as fórmulas e salve após o recálculo.')
-   st.download_button('Baixar planilha de orçamento retificada (.xlsx)',result,file_name=name,mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',key='xlsx_'+scopekey)
+   st.download_button('Baixar planilha de orçamento retificada (.xlsx)',result,file_name="aba6_"+name,mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',key='xlsx_'+scopekey)
    package=io.BytesIO()
    with zipfile.ZipFile(package,'w',zipfile.ZIP_DEFLATED) as output:
     output.writestr(name,result);output.writestr('auditoria_orcamento.json',json.dumps(audit,ensure_ascii=False,indent=2));output.writestr('grupos_retificados.csv',csv_bytes(mapped))
-   st.download_button('Baixar pacote de retificação do orçamento (.zip)',package.getvalue(),file_name=f'{code}_orcamento_{suffix}.zip',mime='application/zip',key='package_'+scopekey)
+   st.download_button('Baixar pacote de retificação do orçamento (.zip)',package.getvalue(),file_name=f'aba6_{code}_orcamento_{suffix}.zip',mime='application/zip',key='package_'+scopekey)
   else:st.info('A exportação exige as quatro confirmações e, se informada supervisão medida, sua fonte documental.')
  except Exception as e:st.error('Não foi possível preparar/exportar o orçamento: '+str(e))
 
@@ -194,8 +199,8 @@ with t7:
       out.writestr('trafego_2027_por_classe.csv',csv_bytes(details))
       out.writestr('trafego_anual_base_projeto.csv',csv_bytes(annual))
      st.success('Cópia integrada gerada. Orçamento preservado; tráfego retificado. Abra no Excel, confira o recálculo e não substitua a planilha original.')
-     st.download_button('Baixar planilha integrada (.xlsx)',integrated,file_name=name,mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',key='traf_xlsx_'+tk)
-     st.download_button('Baixar pacote de retificação de orçamento e tráfego (.zip)',package.getvalue(),file_name=f'{code}_orcamento_trafego_PRELIMINAR.zip',mime='application/zip',key='traf_zip_'+tk)
+     st.download_button('Baixar planilha integrada (.xlsx)',integrated,file_name="aba7_"+name,mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',key='traf_xlsx_'+tk)
+     st.download_button('Baixar pacote de retificação de orçamento e tráfego (.zip)',package.getvalue(),file_name=f'aba7_{code}_orcamento_trafego_PRELIMINAR.zip',mime='application/zip',key='traf_zip_'+tk)
     else:st.info('Marque as três confirmações de tráfego após conferir os resultados para habilitar a exportação.')
  except Exception as e:st.error('Não foi possível preparar a retificação do tráfego: '+str(e))
 

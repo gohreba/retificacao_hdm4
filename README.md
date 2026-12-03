@@ -1,3 +1,29 @@
+# HDM-4 | Retificação de Estudos — v1.5.4
+
+## Atualização v1.5.4
+
+- Seleção por contrato BNDES e projeto: BNDES 1 (2), BNDES 2 (4), BNDES 3 (3). Os códigos internos dos novos projetos incluem B2/B3 para evitar colisões (SC-283 aparece em dois contratos). Os nomes/rodovias dos sete projetos seguem os Quadros Lógicos recebidos e o escopo informado pelo usuário.
+- BNDES 1 continua com abas 01–10. BNDES 2/3 entram em modo de diagnóstico: upload ZIP original, seleção/anexo manual de MDBs e XLSX, PDF SICOP e quadro lógico opcional, inventário, leitura de planilha e medição, inspeção dos MDBs, download da auditoria. Não há retificação/gravação para esses sete projetos até validar as estruturas originais; nenhum layout BNDES 1 é aplicado por analogia. O comparador continua independente.
+- Prefixos externos `aba5_`, `aba6_`, `aba7_`, `aba8_`, `aba9_`, `aba10_` em ZIP, XLSX, JSON, HTML e PNG via Plotly. Os nomes internos dos arquivos nos ZIPs e os formatos de auditoria permanecem compatíveis. A aba 08 conserva o identificador de formato de plano 1.3.0, não a versão do app.
+- Cronograma calculado por padrão usando início efetivo confirmado e conclusão 2026. Para SC-283 SEM RECAPE, I1 (ID 2 / S1) começa efetivamente em 2023, conforme relatório original de capital, embora EFF_YEAR seja 2022. Duração proposta 4; parcelas 25/25/25/25/0. I1′, I2 e I2+3a faixa: 2022–2026, 5 anos, 20% ao ano. Preserva STARTYEAR e EFF_YEAR. A aba 09 reconstrói o plano, verifica o início por padrão e recusa o plano anterior de SC-283 com todos os inícios em 2022. Cronogramas em tabela na interface, JSON e CSV no ZIP de MDBs. Alteração ainda deve ser confirmada com nova execução HDM-4 (sem gravação binária neste ambiente).
+
+### SC-283: fluxo de atualização
+1. Atualizar todos os arquivos no GitHub, incluindo os novos `catalog.py`, `onboarding.py` e `test_catalog.py`; reiniciar Streamlit e conferir v1.5.4.
+2. Selecionar BNDES 1 / Águas de Chapecó SEM RECAPE; carregar insumos originais. Reutilizar o ZIP da aba 07. Gerar novo plano da aba 08, confirmar ano efetivo 2023 para I1 e 2022 para os outros padrões. Selecionar mesmos vínculos, custos e escala que antes; preencher fonte e justificativa. Não utilizar o plano antigo.
+3. Aba 09: importar novos plano aba 08 e pacote aba 07; FIN_COST zero e denominador rede 19,90 km para teste consistente; conferir cronogramas. Gerar MDBs em cópias. Manter os originais e Pomerode isolados. Separador decimal ponto no Windows (intl.cpl).
+4. No HDM-4: confirmar I1, DURATION 4 e 25% nos quatro primeiros anos; demais padrões 5 anos. Simular, exportar os mesmos quatro relatórios e comparar. Confirmar ausência de capital 2027 e ganho operacional S1 em 2027. Se falhar, revisar início efetivo, sem mudar EFF_YEAR automaticamente.
+5. Medição final, supervisão, abrangência, fórmula AP6, manutenção Fresa e hipótese temporal das demais obras ainda precisam de confirmação; resultados não definitivos.
+
+### Novos projetos
+Selecionar contrato/projeto, carregar ZIP do workspace com exportações MDB (Project, Road Network, Improvement Standards), Dados de Projeto HDM original e medição SICOP. Exportar diagnóstico aba5 e inspeção aba8; encaminhar esses arquivos e os insumos originais para validar os mapeamentos antes de habilitar as abas de retificação. Não usar quadro lógico como entrada de demanda/orçamento. Relatórios de capital originais por seção ajudam a confirmar início efetivo.
+
+### Testes desta versão
+`python -m unittest discover -q`: 39 testes passaram com os arquivos privados disponíveis (incluindo regressão SC-110 e SC-283, rejeição do plano antigo, cronogramas e prefixos). `python -m compileall -q .`: aprovado. A interface Streamlit, mdbtools e a gravação Jet/Jackcess precisam de teste no ambiente de implantação. Os arquivos contratuais não são distribuídos no código.
+
+---
+
+## Histórico e orientações anteriores
+
 # HDM-4 | Retificação de Estudos — v1.5.1
 
 Versão piloto, independente da Gestão Integrada SC. Preserva os módulos de diagnóstico, orçamento, tráfego, Improvements e escrita em cópias. Adiciona o comparador permanente de resultados HDM-4 e corrige a metodologia de tráfego e a composição percentual. Não homologada para entrega definitiva.

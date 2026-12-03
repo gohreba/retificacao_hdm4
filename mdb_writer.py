@@ -9,11 +9,12 @@ from decimal import Decimal, ROUND_HALF_UP
 from collections import Counter
 import json, math, subprocess, shutil, re, os
 from core import sha, norm, cleanpath
+from catalog import effective_start
 from budget import get_workbook
 from traffic import prepare_traffic, SHARED_MODES
 from improvements import (get_blob, standards_candidates, read_mdb, load_integrated,
- inspect_links, prepare_plan, require, rows, csv_data, num, integer, SLOTS)
-VERSION='1.5.2'
+ inspect_links, prepare_plan, require, rows, csv_data, num, integer, SLOTS, schedule_values)
+VERSION='1.5.4'
 PKEY=('ANALYSISID','ALTTIVE_ID','DIVPD_ID')
 DKEY=('ANALYSISID','ALTTIVE_ID','SEC_ID','DIVPD_ID')
 VKEY=(*DKEY,'VEH_ID')
@@ -86,7 +87,7 @@ def build_operations(pj,net,std,plan,ba,pinfo,detail,financial,denominator):
   demand(all(same_num(lengths[k],v) for k,v in expected_lengths.items()),'Extensões da SC-283 divergem da inspeção validada.')
  b=ba['resultado']; denom=num(b['extensao_original_km'],'Extensão Excel') if denominator=='excel' else length
  fin=num(b['global_financeiro'],'Global financeiro')/denom; eco=num(b['global_economico'],'Global econômico')/denom
- ops=[]
+ ops=[]; schedules=[]
  def upd(role,table,key,row,field,val):
   old=row[field]; new=str(val)
   if not same_num(old,new):ops.append({'role':role,'table':table,'key':key,'action':'UPDATE','field':field,'old':old,'new':new})
@@ -94,10 +95,15 @@ def build_operations(pj,net,std,plan,ba,pinfo,detail,financial,denominator):
  for sid,cfg in configs.items():
   r=next(s for s in standards if s['IMPSTD_ID']==sid)
   demand(r['COST_UNITS']=='0','COST_UNITS não validado para o piloto.')
-  demand(cfg['start']==2022 and all(l['eff_year_original']=='2022' for l in links if sid in l['padroes']),'Ano de início difere do piloto confirmado.')
+  expected_start=effective_start(code,sid)
+  demand(expected_start is not None and cfg['start']==expected_start, f'Padrão {sid}: início efetivo observado {expected_start}. Gere novamente o plano da aba 08 com esse ano (não EFF_YEAR).')
+  demand(all(l['eff_year_original']=='2022' for l in links if sid in l['padroes']),'Vínculo EFF_YEAR difere do original inspecionado.')
   demand(same_num(cfg['finance'],b['global_financeiro_km']) and same_num(cfg['economic'],b['global_economico_km']),'Plano usa alocação manual; não é seguro aplicar custo global automaticamente.')
   key={'IMPSTD_ID':sid}
-  for field in ('DURATION',*SLOTS):upd('padroes','Improves',key,r,field,5 if field=='DURATION' else (20 if cfg['scale']==100 else Decimal('.2')))
+  start=cfg['start'];duration=2026-start+1;values=schedule_values(start,2026,len(SLOTS),cfg['scale'])
+  upd('padroes','Improves',key,r,'DURATION',duration)
+  for field,value in zip(SLOTS,values):upd('padroes','Improves',key,r,field,value)
+  schedules.append({'id':sid,'nome':r['IMP_NAME'],'secoes':[l['secao'] for l in links if sid in l['padroes']],'inicio_efetivo':start,'duracao':duration,'conclusao':2026,'efeitos':2027,'fonte_inicio':cfg['source'],'parcelas_percentuais':[float(v/Decimal(cfg['scale'])*100) for v in values]})
   upd('padroes','Improves',key,r,'ECON_COST',eco)
   if financial=='fill':upd('padroes','Improves',key,r,'FIN_COST',fin)
   else:demand(num(r['FIN_COST'],'FIN_COST')==0,'Custo financeiro original não é zero; revisão necessária.')
@@ -185,7 +191,7 @@ def build_operations(pj,net,std,plan,ba,pinfo,detail,financial,denominator):
   record('PROJETO',2027,d,mapped,{r['classe']:num(r['projeto_2027'],'VMD Projeto') for r in rr},add=mode=='shared2024',period='1')
   seen.update((section,r['classe']) for r in rr)
  demand(len(seen)==len(detail)==4*nsec,'Nem todos os registros de tráfego foram abrangidos.')
- return ops,{'versao':VERSION,'projeto_codigo':code,'status':'PRELIMINAR_TESTE_ISOLADO','criterio_financeiro':financial,'denominador':denominator,'extensao_rede_km':float(length),'extensao_calculo_km':float(denom),'custo_financeiro_unitario_orcamento':float(fin),'custo_financeiro_unitario_mdb':float(fin) if financial=='fill' else 0,'custo_economico_unitario':float(eco),'custo_economico_aplicado_rede':float(eco*length),'custo_economico_global_orcamento':b['global_economico'],'diferenca_investimento_rede_orcamento':float(eco*length-num(b['global_economico'],'Global econômico')),'extensao_excel_km':b['extensao_original_km'],'extensao_sicop_km':b['extensao_sicop_km'],'alocacao_por_secao':[{'secao':sec,'padrao_id':expected_links[sec],'extensao_km':float(km),'custo_economico_total':float(eco*km),'custo_financeiro_mdb_total':float(fin*km) if financial=='fill' else 0} for sec,km in lengths.items()],'trafego':traffic,'metodo_trafego':mode,'ano_demais_obras':2024 if mode=='shared2024' else 2027 if mode=='shared2027' else None,'pacote_integrado':pinfo,'analise_original':pr[0],'pendencias':['Validar hipótese de tráfego com fiscal','Confirmar supervisão e referência monetária','Conferir taxas e períodos efetivos de ambas alternativas no HDM-4','Conferir unidade dos custos e execução 2022–2026 na interface HDM-4','Usar workspace isolado: outros projetos podem compartilhar os padrões','Importar e executar HDM-4 para validar os resultados']+(['Medição 022 de 31/03/2023 não indicada como final; obter medição final ou validação formal do escopo','AP6 do Excel exclui S3 de linha prima (W6); conferir denominador e abrangência da obra','Manutenção Fresa permanece inalterada: conferir seu custo e possível sobreposição ao orçamento','Descrições de S3 e S3 de linha prima divergem entre Excel e MDB; associação por ID, confirmar na interface'] if is283 else [])}
+ return ops,{'versao':VERSION,'projeto_codigo':code,'status':'PRELIMINAR_TESTE_ISOLADO','criterio_financeiro':financial,'denominador':denominator,'extensao_rede_km':float(length),'extensao_calculo_km':float(denom),'custo_financeiro_unitario_orcamento':float(fin),'custo_financeiro_unitario_mdb':float(fin) if financial=='fill' else 0,'custo_economico_unitario':float(eco),'custo_economico_aplicado_rede':float(eco*length),'custo_economico_global_orcamento':b['global_economico'],'diferenca_investimento_rede_orcamento':float(eco*length-num(b['global_economico'],'Global econômico')),'extensao_excel_km':b['extensao_original_km'],'extensao_sicop_km':b['extensao_sicop_km'],'cronogramas_individuais':schedules,'alocacao_por_secao':[{'secao':sec,'padrao_id':expected_links[sec],'extensao_km':float(km),'custo_economico_total':float(eco*km),'custo_financeiro_mdb_total':float(fin*km) if financial=='fill' else 0} for sec,km in lengths.items()],'trafego':traffic,'metodo_trafego':mode,'ano_demais_obras':2024 if mode=='shared2024' else 2027 if mode=='shared2027' else None,'pacote_integrado':pinfo,'analise_original':pr[0],'pendencias':['Validar hipótese de tráfego com fiscal','Confirmar supervisão e referência monetária','Conferir taxas e períodos efetivos de ambas alternativas no HDM-4','Conferir unidade dos custos e início efetivo individual; execução até 2026 na interface HDM-4','Usar workspace isolado: outros projetos podem compartilhar os padrões','Importar e executar HDM-4 para validar os resultados']+(['Medição 022 de 31/03/2023 não indicada como final; obter medição final ou validação formal do escopo','AP6 do Excel exclui S3 de linha prima (W6); conferir denominador e abrangência da obra','Manutenção Fresa permanece inalterada: conferir seu custo e possível sobreposição ao orçamento','Descrições de S3 e S3 de linha prima divergem entre Excel e MDB; associação por ID, confirmar na interface'] if is283 else [])}
 
 def apply_expected(db,ops):
  from copy import deepcopy
@@ -274,6 +280,9 @@ def show_writer(st,data,p,m,code,uploads,scopekey):
   d=st.radio('Denominador para custos unitários',['excel','network'],index=1 if code=='SC-283' else 0,format_func=lambda v:(f'Preservar extensão do Excel ({excel_km:.2f} km)' if v=='excel' else f'Conciliar investimento total à extensão da rede ({network_km:.2f} km)').replace('.',','),key='write_den_'+token)
   ops,audit=build_operations(pj,net,std,plan,ba,pinfo,detail,f,d)
   st.write('Hipótese:',ta['descricao_metodo']);st.write('Custos e extensão:',{k:v for k,v in audit.items() if k.startswith(('custo','extensao','diferenca'))})
+  st.markdown('#### Cronogramas individualizados por padrão')
+  st.dataframe(audit['cronogramas_individuais'],hide_index=True,use_container_width=True)
+  st.caption('Início efetivo conforme relatório original; EFF_YEAR preservado. Confirme a execução até 2026 no HDM-4.')
   st.caption('Alocação dos custos de capital por seção (sem custos de manutenção).')
   st.dataframe(audit['alocacao_por_secao'],hide_index=True,use_container_width=True)
   if code=='SC-283' and d=='excel':st.warning('Usar 13,53 km para distribuir custos sobre 19,90 km aumenta o investimento aplicado em aproximadamente 47%. Somente para teste diagnóstico, não para entrega.')
@@ -285,7 +294,7 @@ def show_writer(st,data,p,m,code,uploads,scopekey):
   if code=='SC-283':
    checks.append(st.checkbox('Reconheço que a medição de 2023 não comprova o custo final de 2026, que o escopo e o denominador precisam de validação e que S3/S3′ foram associados por ID. Autorizo apenas teste preliminar.',key='write_scope_283_'+ck))
   if not all(checks):return
-  st.download_button('Baixar plano conferido (JSON — sem MDB)',json.dumps({**audit,'operacoes':ops,'sha_originais':{'projeto':sha(pb),'rede':sha(nb),'padroes':sha(sb)}},ensure_ascii=False,indent=2),file_name=f'{code}_v{VERSION}_{ta["metodo"]}_{f}_{d}_plano_mdb_PRELIMINAR.json',mime='application/json',key='write_plan_download_'+ck)
+  st.download_button('Baixar plano conferido (JSON — sem MDB)',json.dumps({**audit,'operacoes':ops,'sha_originais':{'projeto':sha(pb),'rede':sha(nb),'padroes':sha(sb)}},ensure_ascii=False,indent=2),file_name=f'aba9_{code}_v{VERSION}_{ta["metodo"]}_{f}_{d}_plano_mdb_PRELIMINAR.json',mime='application/json',key='write_plan_download_'+ck)
   if st.button('Gerar e verificar MDBs retificados',key='write_go_'+ck):
    st.session_state.pop('_writer_output',None)
    with st.spinner('Gravando cópias e relendo todas as tabelas…'):
@@ -296,10 +305,10 @@ def show_writer(st,data,p,m,code,uploads,scopekey):
     out=BytesIO()
     with ZipFile(out,'w',ZIP_DEFLATED) as z:
      z.writestr('MDB/'+cleanpath(pn).rsplit('/',1)[-1],out_blobs['projeto']);z.writestr('MDB/ImprovStds.mdb',out_blobs['padroes']);z.writestr('MDB/'+cleanpath(nn).rsplit('/',1)[-1],nb)
-     z.writestr('alocacao_custos_por_secao.csv',csv_data(audit['alocacao_por_secao']));z.writestr('auditoria_mdb.json',json.dumps(audit,ensure_ascii=False,indent=2));z.writestr('trafego_mdb_periodos.csv',csv_data(audit['trafego']));z.writestr('alteracoes_mdb.csv',csv_data([{**o,'key':json.dumps(o['key'])} for o in ops],['role','table','key','action','field','old','new']));z.writestr('LEIA-ME.txt','PRELIMINAR. Use uma cópia isolada do workspace HDM-4, com o programa fechado durante a cópia. Importe padrões e projeto pelos comandos próprios do HDM-4; não substitua objects.dat, objects.idx ou RunData.mdb. Rede original incluída para conferência. Antes de importar, confira o separador decimal ponto (.) no intl.cpl do Windows. Confira duração, parcelas, custo, tráfego e horizonte na interface antes de simular. SC-283: verificar medição final, supervisão, extensão, escopo e manutenção Fresa; a planilha integrada conserva a fórmula AP6 original. Não use os resultados como finais sem validação do fiscal.')
+     z.writestr('cronogramas_individuais.csv',csv_data(audit['cronogramas_individuais']));z.writestr('alocacao_custos_por_secao.csv',csv_data(audit['alocacao_por_secao']));z.writestr('auditoria_mdb.json',json.dumps(audit,ensure_ascii=False,indent=2));z.writestr('trafego_mdb_periodos.csv',csv_data(audit['trafego']));z.writestr('alteracoes_mdb.csv',csv_data([{**o,'key':json.dumps(o['key'])} for o in ops],['role','table','key','action','field','old','new']));z.writestr('LEIA-ME.txt','PRELIMINAR. Use uma cópia isolada do workspace HDM-4, com o programa fechado durante a cópia. Importe padrões e projeto pelos comandos próprios do HDM-4; não substitua objects.dat, objects.idx ou RunData.mdb. Rede original incluída para conferência. Antes de importar, confira o separador decimal ponto (.) no intl.cpl do Windows. Confira duração, parcelas, custo, tráfego e horizonte na interface antes de simular. SC-283: verificar medição final, supervisão, extensão, escopo e manutenção Fresa; a planilha integrada conserva a fórmula AP6 original. Não use os resultados como finais sem validação do fiscal.')
     st.session_state['_writer_output']=(ck,out.getvalue())
   saved=st.session_state.get('_writer_output')
   if saved and saved[0]==ck:
    st.success('Cópias geradas e verificadas por releitura. A execução no HDM-4 ainda precisa ser validada.')
-   st.download_button('Baixar MDBs retificados e auditoria (.zip)',saved[1],file_name=f'{code}_v{VERSION}_{ta["metodo"]}_{f}_{d}_MDB_retificados_PRELIMINAR.zip',mime='application/zip',key='write_download_'+ck)
+   st.download_button('Baixar MDBs retificados e auditoria (.zip)',saved[1],file_name=f'aba9_{code}_v{VERSION}_{ta["metodo"]}_{f}_{d}_MDB_retificados_PRELIMINAR.zip',mime='application/zip',key='write_download_'+ck)
  except Exception as e:st.error('Geração bloqueada: '+str(e))

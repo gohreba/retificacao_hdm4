@@ -26,6 +26,10 @@ class SC283Tests(unittest.TestCase):
     blob=orig.read(original_name);assert sha(blob)==cls.plan[key]
     return {'tables':tables,'catalog':json.loads(z.read('inspecao/'+role+'_catalogo.json')),'sha256':sha(blob)}
    cls.pj=db('projeto','sha_mdb_projeto',cls.p['project_mdb']);cls.net=db('rede','sha_mdb_rede',cls.p['network_mdb']);cls.std=db('padroes','sha_mdb_improvements',next(n for n in orig.namelist() if n.endswith('/Exports/ImprovStds.mdb')))
+  cls.old_plan=copy.deepcopy(cls.plan)
+  cfg={s['id']:{'start':2023 if s['id']=='2' else 2022,'scale':s['escala_parcelas'],'finance':s['custo_financeiro_proposto'],'economic':s['custo_economico_proposto'],'source':'Relatório original de capital por seção','cost_reason':s['criterio_custo']} for s in cls.plan['padroes']}
+  chosen=[tuple(l['chave']) for s in cls.plan['padroes'] for l in s['vinculos']]
+  cls.plan=prepare_plan(cls.pj,cls.std,cls.net,chosen,cfg,cls.ba,cls.pi)
  def build(self,f='preserve',d='network',plan=None):return build_operations(self.pj,self.net,self.std,plan or self.plan,self.ba,self.pi,self.detail,f,d)
  def test_real_shared2024(self):
   ops,a=self.build();self.assertEqual(a['projeto_codigo'],'SC-283');self.assertEqual(sum(o['action']=='INSERT' for o in ops),26);self.assertFalse(any(o['action']=='DELETE' for o in ops));self.assertAlmostEqual(a['extensao_rede_km'],19.9,places=5);self.assertAlmostEqual(a['custo_economico_aplicado_rede'],self.ba['resultado']['global_economico'],places=5)
@@ -40,7 +44,8 @@ class SC283Tests(unittest.TestCase):
      vv=[r for r in after['tables']['Prj_sectPeriodsDivVals']['rows'] if all(r[k]==d[k] for k in ('ANALYSISID','ALTTIVE_ID','SEC_ID','DIVPD_ID'))];self.assertEqual(len(vv),4);self.assertAlmostEqual(sum(round(float(r['COMP']),1) for r in vv),100)
    else:
     for r in after['tables']['Improves']['rows']:
-     if r['IMPSTD_ID'] in {'2','3','4','5'}:self.assertEqual(r['DURATION'],'5');self.assertEqual([float(r[f'COSTST_{i}']) for i in range(5)],[20]*5);self.assertEqual(r['FIN_COST'],'0')
+     if r['IMPSTD_ID'] in {'2','3','4','5'}:
+      special=r['IMPSTD_ID']=='2';self.assertEqual(r['DURATION'],'4' if special else '5');self.assertEqual([float(r[f'COSTST_{i}']) for i in range(5)],[25,25,25,25,0] if special else [20]*5);self.assertEqual(r['FIN_COST'],'0')
   print('SC-283 shared2024:',len(ops),'operações; eco/km',a['custo_economico_unitario'],'; capital',a['custo_economico_aplicado_rede'])
  def test_cost_scenarios(self):
   _,a=self.build(d='excel');self.assertAlmostEqual(a['custo_economico_unitario'],441391.8494921817);self.assertGreater(a['diferenca_investimento_rede_orcamento'],2.8e6)
@@ -51,6 +56,11 @@ class SC283Tests(unittest.TestCase):
   chosen=[tuple(l['chave']) for s in self.plan['padroes'] for l in s['vinculos']];plan=prepare_plan(self.pj,self.std,self.net,chosen,cfg,self.ba,pi)
   ops,a=build_operations(self.pj,self.net,self.std,plan,self.ba,pi,detail,'preserve','network');self.assertFalse(any(o['action'] in ('INSERT','DELETE') for o in ops));self.assertEqual({r['ano'] for r in a['trafego']},{2027})
   sub=[o for o in ops if o['role']=='projeto'];after=apply_expected(self.pj,sub);self.assertEqual({r['START_YEAR'] for r in after['tables']['Prj_divPeriods']['rows']},{'2027'});self.assertTrue(verify_database(self.pj,after,sub))
+ def test_old_plan_blocked(self):
+  with self.assertRaisesRegex(ValueError,'início efetivo observado 2023'):self.build(plan=self.old_plan)
+ def test_individual_schedule(self):
+  ops,a=self.build();plans={r['id']:r for r in a['cronogramas_individuais']};self.assertEqual(plans['2']['inicio_efetivo'],2023);self.assertEqual(plans['2']['duracao'],4);self.assertEqual(plans['2']['parcelas_percentuais'],[25,25,25,25,0]);self.assertEqual(set(plans['3']['secoes']),{'S2','S3'});self.assertTrue(all(r['conclusao']==2026 and sum(r['parcelas_percentuais'])==100 for r in plans.values()))
+  pj=apply_expected(self.pj,[o for o in ops if o['role']=='projeto']);self.assertEqual(pj['tables']['Prj_sectOptImp'],self.pj['tables']['Prj_sectOptImp'])
  def test_bad_variant(self):
   db=copy.deepcopy(self.pj);db['tables']['Project']['rows'][0]['NAME']='Restauração SC-283, Águas de Chapecó - Palmitos';p=copy.deepcopy(self.plan);p['analise_original']=db['tables']['Project']['rows'][0];self.assertRaises(ValueError,build_operations,db,self.net,self.std,p,self.ba,self.pi,self.detail,'preserve','network')
  def test_bad_plan(self):

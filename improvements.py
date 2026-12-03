@@ -10,6 +10,7 @@ import csv, json, math, os, shutil, subprocess
 from core import norm, sha, cleanpath, xlsx_read
 from budget import export_budget
 from traffic import export_traffic, MODES
+from catalog import effective_start
 
 VERSION='1.3.0'
 PROJECT_TABLES=('Project','Prj_alternatives','Prj_selSections','Prj_sectOptDesc','Prj_sectOptImp','Prj_sectOptMaint','Prj_divPeriods','Prj_sectPeriodsDiv','Prj_sectPeriodsDivVals','Prj_growthPeriods','Prj_vehGrowths','Prj_generatedTraffic','Prj_secGrowths')
@@ -206,7 +207,7 @@ def export_plan(plan,dbs):
 def show_improvements(st,data,p,m,code,uploads,scopekey):
  from budget import get_workbook
  st.subheader('08 — Retificar Improvements | '+p['project'])
- st.info('Inspeção dos MDBs e plano de retificação. A versão 1.3.0 não grava MDB, não muda objects.dat e não executa HDM-4.')
+ st.info('Inspeção dos MDBs e plano de retificação. Esta aba não grava MDB, não muda objects.dat e não executa HDM-4.')
  st.caption('Os custos e o cronograma ficam no padrão de intervenção; o Project MDB contém os vínculos por seção/alternativa. Um padrão pode ser compartilhado entre vários projetos.')
  try:
   original=get_workbook(data,p,uploads)
@@ -242,7 +243,7 @@ def show_improvements(st,data,p,m,code,uploads,scopekey):
      st.write(f'{table} — {len(t["rows"])} registros');st.dataframe(t['rows'],hide_index=True,use_container_width=True)
   # Always offer read-only inventory even if mapping or cost semantics require validation.
   empty={'versao':VERSION,'status':'INSPECAO_SOMENTE_LEITURA','sha_mdb_projeto':pj['sha256'],'sha_mdb_rede':net['sha256'],'sha_mdb_improvements':std['sha256'],'padroes':[],'alteracoes_propostas':[]}
-  st.download_button('Baixar inspeção dos MDBs (.zip)',export_plan(empty,dbs),file_name=f'{code}_inspecao_mdb.zip',mime='application/zip',key='imp_inspection_'+scopekey)
+  st.download_button('Baixar inspeção dos MDBs (.zip)',export_plan(empty,dbs),file_name=f'aba8_{code}_inspecao_mdb.zip',mime='application/zip',key='imp_inspection_'+scopekey)
   projects,links,standards=inspect_links(pj,std,net)
   st.markdown('#### 1. Análise original e vínculos')
   st.dataframe(projects,hide_index=True,use_container_width=True)
@@ -277,7 +278,12 @@ def show_improvements(st,data,p,m,code,uploads,scopekey):
     except ValueError:pass
    hint_year=str(possible[0]) if possible and len(set(possible))==1 else ''
    if hint_year:st.caption('Ano-calendário candidato encontrado no MDB: '+hint_year+'; confirme no HDM-4, pois STARTYEAR/EFF_YEAR podem ter semânticas distintas.')
-   start=st.text_input('Ano-calendário original de início (confirmar no HDM-4; não confundir com início da análise)',value=hint_year,key='imp_start_'+sub)
+   observed=effective_start(code,sid)
+   if observed is not None:
+    hint_year=str(observed)
+    st.info(f'Início efetivo observado no relatório de capital original: {observed}. Não confundir com EFF_YEAR. Confirme para calcular a duração individual até 2026.')
+   start=st.text_input('Ano-calendário EFETIVO de início (confirmar no HDM-4/relatório original)',value=hint_year,key='imp_start_v154_'+sub)
+   if observed is not None and start.strip()!=str(observed):st.warning('Início diferente do perfil verificado; a aba 09 bloqueará a gravação até revisão.')
    hint=scale_hint(s)
    scale=st.selectbox('Escala das parcelas armazenadas no MDB',[None,1,100],index=[None,1,100].index(hint),format_func=lambda x:'Confirme a escala' if x is None else ('0–1 (fração)' if x==1 else '0–100 (percentual)'),key='imp_scale_'+sub)
    if hint:st.caption(f'Soma original indica escala {hint}; confira antes de aprovar.')
@@ -297,9 +303,12 @@ def show_improvements(st,data,p,m,code,uploads,scopekey):
    configs[sid]={'start':start,'scale':scale,'finance':fin,'economic':eco,'source':source,'cost_reason':reason}
   approve=st.checkbox('Conferi os vínculos, início original, unidade e alocação dos custos. Autorizo apenas a geração do plano preliminar; nenhum MDB será gravado.',key='imp_approve_'+token)
   if approve:
+   for sid,cfg in configs.items():
+    observed=effective_start(code,sid)
+    if observed is not None and integer(cfg['start'],'Início efetivo')!=observed:raise ValueError(f'Padrão {sid}: início efetivo observado {observed}; confira os relatórios originais.')
    plan=prepare_plan(pj,std,net,selected,configs,ba,pinfo)
    st.dataframe(plan['alteracoes_propostas'],hide_index=True,use_container_width=True)
-   st.warning('Plano não executável no HDM-4. STARTYEAR, EFF_YEAR, ano-base da análise e campos não autorizados permanecem intactos. A v1.4 deverá tratar o isolamento de padrões compartilhados e a retificação de tráfego no MDB.')
-   st.download_button('Baixar pacote de retificação dos Improvements (.zip)',export_plan(plan,dbs),file_name=f'{code}_improvements_PRELIMINAR.zip',mime='application/zip',key='imp_export_'+token)
+   st.warning('Plano não executável no HDM-4. STARTYEAR, EFF_YEAR, ano-base da análise e campos não autorizados permanecem intactos. A aba 09 reconstrói e valida o plano antes de gravar cópias isoladas.')
+   st.download_button('Baixar pacote de retificação dos Improvements (.zip)',export_plan(plan,dbs),file_name=f'aba8_{code}_improvements_PRELIMINAR.zip',mime='application/zip',key='imp_export_'+token)
   else:st.info('Após preencher e conferir os campos, marque a autorização para gerar o pacote de auditoria.')
  except Exception as e:st.error('Não foi possível preparar a retificação dos Improvements: '+str(e))
