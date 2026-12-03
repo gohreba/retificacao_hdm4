@@ -9,7 +9,7 @@ from dashboard import load_package, base_checks
 from budget import xml, dump, Q, R
 from lxml import etree as E
 
-VERSION='1.6.2'
+VERSION='1.6.3'
 # Exact individual sheet names, normalized as in core.xlsx_read. No general sheets.
 PROFILES={
  'SC-110':('sc-110, pomerode - pe da serra',('pomerode','pe da serra','variacao'),2021),

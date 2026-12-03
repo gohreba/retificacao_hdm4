@@ -1,6 +1,12 @@
-# HDM-4 | Retificação de Estudos — v1.6.2
+# HDM-4 | Retificação de Estudos — v1.6.3
 
-## Mudanças
+## Mudanças na v1.6.3 — interface compartilhada
+- `workspace_ui.py` fornece a mesma barra lateral, cabeçalho, dois carregadores lado a lado, modelo de saída, inventário recolhível, identificação dos quatro insumos, relatório original e painel de situação para os nove projetos. `app.py` cria as 11 abas uma única vez, antes de encaminhar o conteúdo de cada aba ao perfil apropriado.
+- No BNDES 1, mantém a seleção de padrões nas abas 08/09 como alternativa se não selecionado no painel comum. No BNDES 2/3, a inspeção continua na aba 01 e os bloqueios específicos permanecem. A confirmação dos insumos é exibida para todos os projetos e associada aos hashes dos arquivos selecionados. Nenhum novo perfil de gravação é liberado nesta revisão visual.
+- Recolhe inventários e dados brutos; não altera cálculos econômicos, hipóteses de tráfego, regras de duração ou gravação. Para Arvoredo, ainda é necessário executar as abas 06–09 na mesma sessão. A exportação de tráfego permanece em CSV separado. Os seis projetos sem perfil de gravação continuam condicionados à inspeção.
+- Testes adicionais verificam que todos os nove projetos usam a mesma sequência de controles, que RunData é excluído dos seletores e que seleção manual tem prioridade. Os testes de interface usam um objeto de simulação Streamlit; a renderização real ainda deve ser conferida no ambiente publicado.
+
+## Mudanças da v1.6.2 preservadas
 - Interface de 11 abas para todos os nove projetos. Mantém o motor e o fluxo já validado do BNDES 1; os novos projetos usam a mesma navegação com validações por perfil. BNDES 2: Chapecó–Arvoredo (SC-283) possui perfil experimental de geração de cópias MDB; os demais seis projetos ainda exigem inspeção específica. Nenhum MDB original é alterado.
 - Perfil Chapecó–Arvoredo: CT-00124/2021; medição 044, 20/08/2026, identificada como final; R$ 33.159.836,39 acumulados. Extensão da rede 12,88 km, SICOP 12,89 km. Orçamento: C6:C19, total 20, supervisão 27, totais 31/33/35/38/40/42; reconhece OAC/OAE por equivalência textual. Preserva fator econômico de 80% e supervisão provisória, salvo valor documentado. O Excel original de tráfego fica preservado; a aba 07 exporta CSV separado com a hipótese de tráfego de 2026–2035. O exportador exige fórmulas/células originais compatíveis, e poderá bloquear caso encontre diferença não observável nos valores cacheados.
 - Tráfego: Base original intacta (períodos 2026 e 2030), Projeto 2026 igual à Base, abertura em 2027, âncora original 2031 preservada. Escolha expressamente entre MDB (S2/S2′ 5951 em 2026) e Excel (5828). Conferir os eventos futuros e as categorias na frota. O CSV não é AADT efetivamente simulado, nem cobre 2023–2025. Nenhum período de Base é reescrito. A escolha do método é preliminar, não uma aprovação do fiscal.
@@ -9,13 +15,13 @@
 - Para outros projetos, as 11 abas aparecem, diagnóstico, inspeção, comparador e Quadro Lógico continuam disponíveis, mas operações não validadas permanecem bloqueadas individualmente. Enviar pacotes de diagnóstico e inspeção específicos.
 
 ## Procedimento
-1. Substituir todo o conteúdo do repositório com este ZIP e reiniciar Streamlit; conferir v1.6.2.
+1. Substituir todo o conteúdo do repositório com este ZIP e reiniciar Streamlit; conferir v1.6.3.
 2. Selecionar BNDES 2 / SC-283 Chapecó–Arvoredo. Carregar exatamente os mesmos seis insumos da inspeção enviada (incluindo relatório original). Selecionar WorkStds.mdb. Na aba 01 confirmar inspeção somente leitura; na aba 04 conferir cronograma.
 3. Aba 06: validar mapeamento e orçamento. Aba 07: confirmar fonte do tráfego, baixar pacote (Excel de orçamento + CSV de tráfego, não Excel integrado). Aba 08: selecionar início efetivo confirmado da terceira faixa e manutenção, registrar fonte; baixar plano. Aba 09: manter confirmações das abas anteriores nesta sessão, baixar plano e gerar cópias apenas após revisão. Não utiliza ZIPs antigos de orçamento/planos de BNDES 1 para Arvoredo.
 4. Importar apenas em workspace isolado, conferir valores e simular. Exportar quatro relatórios e usar abas 10 e 11. Para indicadores fora de 2026–2035, usar AADT efetivo, não a série parcial da aba 07.
 
 ## Testes e limitações
-61 testes passaram neste ambiente: 55 anteriores + 6 novos com as tabelas CSV e valores cacheados dos dois ZIPs reais de Arvoredo. Os arquivos binários MDB, Excel original e PDF de medição de Arvoredo não foram entregues neste ambiente; somente seus hashes, registros extraídos e valores cacheados. Portanto a exportação do Excel real, a gravação Jackcess, a interface Streamlit, a importação e a simulação HDM-4 continuam a validar. Java/Maven, mdbtools e Streamlit não puderam ser testados juntos localmente. Os testes contratuais privados dependem dos ZIPs de inspeção, não incluídos na distribuição. O perfil não generaliza a gravação a novos arquivos ou a outros contratos sem inspeção. Nenhum arquivo de estudo privado é distribuído no ZIP de código.
+Os 61 testes anteriores foram executados novamente nesta revisão: 55 anteriores + 6 novos com as tabelas CSV e valores cacheados dos dois ZIPs reais de Arvoredo. Os arquivos binários MDB, Excel original e PDF de medição de Arvoredo não foram entregues neste ambiente; somente seus hashes, registros extraídos e valores cacheados. Portanto a exportação do Excel real, a gravação Jackcess, a interface Streamlit, a importação e a simulação HDM-4 continuam a validar. Java/Maven, mdbtools e Streamlit não puderam ser testados juntos localmente. Os testes contratuais privados dependem dos ZIPs de inspeção, não incluídos na distribuição. O perfil não generaliza a gravação a novos arquivos ou a outros contratos sem inspeção. Nenhum arquivo de estudo privado é distribuído no ZIP de código.
 
 ## Funcionalidades anteriores preservadas
 

@@ -152,7 +152,7 @@ def compare(original,retified,discount=12):
  ends={r['retificado_fim'] for r in schedule if r['retificado_fim'] is not None}
  if len(ends)>1:flags.append('O último ano com investimento de capital difere entre seções do estudo retificado. Confira o cronograma por seção (não implica erro em todos os estudos).')
  if all(original[k].get('sha256')==retified[k].get('sha256') and original[k].get('sha256') for k in KINDS):flags.append('Os quatro arquivos dos lotes são idênticos.')
- return {'study':ref['study'],'sensitivity':ref['sensitivity'],'versao_comparador':'1.6.2','dates':[ref['date'],new['date']],'years':years,'sections':ref['lengths'],'discount':discount,'annual':annual,'summary':bysec,'matched':matched,'flags':flags,'sources':{v:{k:{'sha256':r.get('sha256'),'date':r['date'],'arquivo':r.get('filename'),'discount_report':r['discount'],'sensitivity':r['sensitivity']} for k,r in batch.items()} for v,batch in [('original',original),('retificado',retified)]}}
+ return {'study':ref['study'],'sensitivity':ref['sensitivity'],'versao_comparador':'1.6.3','dates':[ref['date'],new['date']],'years':years,'sections':ref['lengths'],'discount':discount,'annual':annual,'summary':bysec,'matched':matched,'flags':flags,'sources':{v:{k:{'sha256':r.get('sha256'),'date':r['date'],'arquivo':r.get('filename'),'discount_report':r['discount'],'sensitivity':r['sensitivity']} for k,r in batch.items()} for v,batch in [('original',original),('retificado',retified)]}}
 
 def csv_bytes(rows):
  f=io.StringIO();w=csv.DictWriter(f,fieldnames=list(rows[0]),delimiter=';');w.writeheader();w.writerows(rows);return f.getvalue().encode('utf-8-sig')

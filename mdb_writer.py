@@ -14,7 +14,7 @@ from budget import get_workbook
 from traffic import prepare_traffic, SHARED_MODES
 from improvements import (get_blob, standards_candidates, read_mdb, load_integrated,
  inspect_links, prepare_plan, require, rows, csv_data, num, integer, SLOTS, schedule_values)
-VERSION='1.6.2'
+VERSION='1.6.3'
 PKEY=('ANALYSISID','ALTTIVE_ID','DIVPD_ID')
 DKEY=('ANALYSISID','ALTTIVE_ID','SEC_ID','DIVPD_ID')
 VKEY=(*DKEY,'VEH_ID')
@@ -247,19 +247,24 @@ def write_copy(blob,ops):
   demand(r.returncode==0,'Gravação Jackcess falhou; cópia descartada: '+(r.stdout+r.stderr)[-2000:])
   return file.read_bytes()
 
-def show_writer(st,data,p,m,code,uploads,scopekey):
+def show_writer(st,data,p,m,code,uploads,scopekey,standards=None):
  st.subheader('09 — Gerar MDBs retificados | '+p['project'])
  st.warning('BNDES 1 — cópias para testes em workspace isolado. Não substitui objects.dat, não grava na base original nem executa o HDM-4. Não importar em workspace compartilhado. Antes de importar, confira intl.cpl: símbolo decimal ponto (.) e agrupamento vírgula (,).')
  if code not in ('SC-110','SC-283'):st.info('Variante ainda não habilitada.');return
  try:
   ip=st.file_uploader('Pacote integrado da aba 07 (.zip)',type='zip',key='write_int_'+scopekey)
   pp=st.file_uploader('Plano da aba 08 (.zip)',type='zip',key='write_plan_'+scopekey)
-  cand=standards_candidates(data);stdname=st.selectbox('ImprovStds.mdb original no ZIP',[None]+cand,index=1 if len(cand)==1 else 0,key='write_std_'+scopekey)
-  su=st.file_uploader('Ou anexar ImprovStds.mdb original',type='mdb',key='write_std_up_'+scopekey)
-  if not ip or not pp or not(su or stdname):st.info('Anexe os dois pacotes e o MDB de padrões original.');return
-  if su: sb=su.getvalue()
+  if standards:
+   stdname,sb=standards
+   st.caption('MDB dos padrões selecionado na identificação dos insumos: '+stdname)
+   if not ip or not pp:st.info('Anexe os dois pacotes das abas 07 e 08.');return
   else:
-   with ZipFile(BytesIO(data)) as z:sb=z.read(stdname)
+   cand=standards_candidates(data);stdname=st.selectbox('ImprovStds.mdb original no ZIP',[None]+cand,index=1 if len(cand)==1 else 0,key='write_std_'+scopekey)
+   su=st.file_uploader('Ou anexar ImprovStds.mdb original',type='mdb',key='write_std_up_'+scopekey)
+   if not ip or not pp or not(su or stdname):st.info('Anexe os dois pacotes e o MDB de padrões original.');return
+   if su: sb=su.getvalue()
+   else:
+    with ZipFile(BytesIO(data)) as z:sb=z.read(stdname)
   pn,pb=get_blob(data,p,uploads,'project');nn,nb=get_blob(data,p,uploads,'network');original=get_workbook(data,p,uploads)
   plan=load_plan(pp.getvalue());ba,ta,pinfo=load_integrated(ip.getvalue(),original,p,m,code)
   token=scopekey+'_'+sha(pp.getvalue())+'_'+sha(ip.getvalue())+'_'+sha(sb)

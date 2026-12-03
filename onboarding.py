@@ -1,4 +1,4 @@
-"""Read-only intake for projects not yet mapped; never assumes the BNDES 1 layouts."""
+"""Project-specific tab content; the shared workspace shell is in workspace_ui.py."""
 from io import BytesIO
 from zipfile import ZipFile, ZIP_DEFLATED
 import json, csv, io
@@ -21,44 +21,22 @@ def original_schedule(report,code):
   active.append({'secao':s,'extensao_km':l,'inicio_capital':years[0] if years else None,'fim_capital':years[-1] if years else None,'anos_capital':years,'duracao_proposta_ate_2026':2026-years[0]+1 if years and years[0]<=2026 else None})
  return active
 
-def show_onboarding(st,contract,code):
+def show_onboarding(st,contract,code,ctx,tabs):
  from arvoredo import CODE, profile, budget_profile, traffic_plan, improvement_plan, HASHES, CLASSES
  from budget import prepare_budget, export_budget
  from mdb_writer import read_all, write_copy, verify_database, apply_expected
  from improvements import csv_data
  from results import show_results
  enabled=code==CODE
- st.sidebar.markdown('**Conclusão: 2026 | Efeitos: 2027**')
- st.info('Fluxo completo de 11 abas. '+('Chapecó–Arvoredo: retificação preliminar condicionada aos insumos inspecionados e às confirmações de tráfego, custos e cronograma.' if enabled else 'Perfil de gravação ainda não validado: diagnóstico e comparação disponíveis; bloqueios específicos dentro das abas.'))
- z=st.file_uploader('Workspace '+contract+' (.zip, opcional se anexar separadamente)',type='zip',key='new_zip_'+code)
- raw=z.getvalue() if z else None;token=code+'_'+(sha(raw) if raw else 'manual')
- try:inv=inventory(raw) if raw else {'mdb':[],'xlsx':[],'workspace':[],'names':[]}
- except Exception as e:st.error(str(e));return
- st.dataframe([{'arquivo':label(n)} for n in inv['mdb']+inv['xlsx']+inv['workspace']],hide_index=True)
- names={};blobs={}
- for role,title,ext in [('projeto','Project MDB','mdb'),('rede','Road Network MDB','mdb'),('padroes','Improvement Standards MDB','mdb'),('planilha','Dados de Projeto HDM original','xlsx')]:
-  opts=[n for n in inv[ext] if not is_rundata(n)]
-  choice=st.selectbox(title+' no ZIP',[None]+opts,format_func=lambda x:label(x) if x else 'Não selecionado',key='new_select_'+role+token)
-  up=st.file_uploader('Ou anexar '+title,type=ext,key='new_upload_'+role+token)
-  if up:
-   if is_rundata(up.name):st.error('RunData.mdb não é exportação de projeto, rede ou padrões.');continue
-   names[role]=up.name;blobs[role]=up.getvalue()
-  elif choice:
-   with ZipFile(BytesIO(raw)) as zz:blobs[role]=zz.read(choice)
-   names[role]=choice
- pdf=st.file_uploader('Medição SICOP da obra (.pdf)',type='pdf',key='new_pdf_'+token)
- ql=st.file_uploader('Quadro Lógico (modelo de saída, opcional)',type='xlsx',key='new_ql_'+token)
- if pdf:names['medicao']=pdf.name;blobs['medicao']=pdf.getvalue()
- if ql:names['quadro_logico']=ql.name;blobs['quadro_logico']=ql.getvalue()
- report=st.file_uploader('Relatório ORIGINAL — Road Agency and User Cost Streams (Undiscounted) (.xls)',type='xls',key='new_report_'+token)
- if report:names['relatorio_original']=report.name;blobs['relatorio_original']=report.getvalue()
- required=('projeto','rede','padroes','planilha','medicao','relatorio_original')
- st.dataframe([{'insumo':r,'situacao':'Recebido (a validar)' if r in blobs else 'Pendente'} for r in required],hide_index=True)
- st.progress(sum(r in blobs for r in required)/len(required))
- t1,t2,t3,t4,t5,t6,t7,t8,t9,t10,t11=st.tabs(['01 • Inventário','02 • Orçamento','03 • Tráfego','04 • Cronograma','05 • Auditoria','06 • Retificar orçamento','07 • Retificar tráfego','08 • Retificar Improvements','09 • Gerar MDBs','10 • Comparar resultados','11 • Quadros Lógicos'])
- info={'versao':'1.6.2','contrato_bndes':contract,'projeto_codigo':code,'projeto':CATALOG[contract][code],'status':'DIAGNOSTICO_PRELIMINAR','arquivos':{r:{'nome':names[r],'sha256':sha(b)} for r,b in blobs.items()},'inventario':inv}
+ inv=ctx['inv'];names=ctx['names'];blobs=ctx['blobs'];pdf=ctx['pdf'];ql=ctx['ql'];report=ctx['report'];token=ctx['token']
+ t1,t2,t3,t4,t5,t6,t7,t8,t9,t10,t11=tabs
+ info={'versao':'1.6.3','contrato_bndes':contract,'projeto_codigo':code,'projeto':CATALOG[contract][code],'status':'DIAGNOSTICO_PRELIMINAR','arquivos':{r:{'nome':names[r],'sha256':sha(b)} for r,b in blobs.items()},'inventario':inv}
  with t1:
-  st.write(info['arquivos'])
+  st.info('Retificação preliminar de Chapecó–Arvoredo, condicionada à validação dos insumos.' if enabled else 'Perfil de gravação ainda não validado: diagnóstico e comparação disponíveis; bloqueios específicos dentro das abas.')
+  st.subheader(CATALOG[contract][code])
+  for role,title in [('projeto','Projeto MDB'),('rede','Rede MDB'),('planilha','Planilha original'),('padroes','Padrões MDB'),('medicao','Medição'),('relatorio_original','Relatório original')]:
+   st.write(title+':',label(names[role]) if role in names else 'Não anexado')
+  with st.expander('Rastreabilidade — nomes e hashes',expanded=False):st.write(info['arquivos'])
   if 'planilha' in blobs:
    try:
     wb=xlsx_read(blobs['planilha']);info['abas_planilha']={k:len(v) for k,v in wb.items()};st.write('Abas e células com valor:',info['abas_planilha'])
@@ -66,7 +44,8 @@ def show_onboarding(st,contract,code):
      with st.expander(sheet):st.dataframe([{'celula':k,'valor':str(v)} for k,v in values.items()],hide_index=True)
    except Exception as e:info['erro_planilha']=str(e);st.warning(str(e))
   if pdf:
-   try:info['medicao']=parse_pdf(blobs['medicao']);st.write(info['medicao'])
+   try:
+    info['medicao']=parse_pdf(blobs['medicao']);st.write('Contrato / medição:',info['medicao']['contract'],info['medicao']['measurement'],info['medicao']['date'])
    except Exception as e:info['erro_medicao']=str(e);st.warning('Layout de medição ainda não reconhecido: '+str(e))
  wb=None; measurement=None; bp=None; dbs=None; summary=None; budget_zip=None; traffic_ops=None; improvement_ops=None; detail=None; series=None; schedule_rows=None; plan_rows=None
  if 'planilha' in blobs:
@@ -75,10 +54,11 @@ def show_onboarding(st,contract,code):
  if 'medicao' in info:measurement=info['medicao']
  ready=False
  if enabled:
-  try:profile(blobs);ready=True
-  except Exception as e:st.warning(str(e))
+  try:profile(blobs);ready=ctx['confirmed']
+  except Exception as e:
+   with t1:st.warning(str(e))
  # Inspection is cached by MDB hash, not by selected filename; only read after explicit confirmation.
- if all(k in blobs for k in ('projeto','rede','padroes')):
+ if ctx['confirmed'] and all(k in blobs for k in ('projeto','rede','padroes')):
   with t1:
    inspect_ok=st.checkbox('Confirmo a correspondência dos três MDBs originais. Inspecionar em modo somente leitura.',key='inspect_'+token+'_'+''.join(sha(blobs[k]) for k in ('projeto','rede','padroes')))
    if inspect_ok:
@@ -90,17 +70,28 @@ def show_onboarding(st,contract,code):
     except Exception as e:st.error(str(e))
  with t2:
   st.subheader('Diagnóstico do orçamento')
-  if measurement:st.dataframe(measurement['rows'],hide_index=True);st.write('Contrato / medição',measurement['contract'],measurement['measurement'],measurement['date'],'| total',measurement['total'])
-  if wb and 'orcamento' in wb:st.dataframe([{'celula':k,'valor':str(v)} for k,v in wb['orcamento'].items()],hide_index=True)
   if ready and wb and measurement:
-   try:bp=budget_profile(wb,measurement);mapped,summary0=prepare_budget(bp,measurement,code);st.dataframe(mapped,hide_index=True);st.write(summary0)
-   except Exception as e:st.error(str(e))
+   try:
+    bp=budget_profile(wb,measurement);mapped,summary0=prepare_budget(bp,measurement,code)
+    x,y=st.columns(2);x.metric('Acumulado da obra',f'R$ {measurement["total"]:,.2f}');y.metric('Orçamento original da obra',f'R$ {sum(r["original"] for r in bp["budget"]):,.2f}')
+    st.dataframe(mapped,hide_index=True,use_container_width=True)
+    st.write('Extensão original do cálculo:',bp['length'],'km | SICOP:',measurement['length'],'km')
+    with st.expander('Memória de cálculo do orçamento',expanded=False):st.write(summary0)
+   except Exception as e:bp=None;st.error(str(e))
   else:st.info('A retificação do orçamento exige perfil validado e os insumos originais correspondentes.')
+  with st.expander('Dados originais para conferência',expanded=False):
+   if measurement:st.dataframe(measurement['rows'],hide_index=True,use_container_width=True)
+   if wb and 'orcamento' in wb:st.dataframe([{'celula':k,'valor':str(v)} for k,v in wb['orcamento'].items()],hide_index=True,use_container_width=True)
  with t3:
   st.subheader('Diagnóstico do tráfego')
-  if wb and 'taxas de crescimento e vmd' in wb:st.dataframe([{'celula':k,'valor':str(v)} for k,v in wb['taxas de crescimento e vmd'].items()],hide_index=True)
-  if dbs:
-   for table in ('Prj_divPeriods','Prj_sectPeriodsDiv','Prj_sectPeriodsDivVals'):st.write(table);st.dataframe(dbs['projeto']['tables'].get(table,{}).get('rows',[]),hide_index=True)
+  if ready and dbs and wb:
+   try:
+    _,comparison,_=traffic_plan(dbs,wb,'mdb');st.dataframe(comparison,hide_index=True,use_container_width=True)
+   except Exception as e:st.warning(str(e))
+  with st.expander('Dados originais de tráfego — Excel e MDB',expanded=False):
+   if wb and 'taxas de crescimento e vmd' in wb:st.dataframe([{'celula':k,'valor':str(v)} for k,v in wb['taxas de crescimento e vmd'].items()],hide_index=True,use_container_width=True)
+   if dbs:
+    for table in ('Prj_divPeriods','Prj_sectPeriodsDiv','Prj_sectPeriodsDivVals'):st.write(table);st.dataframe(dbs['projeto']['tables'].get(table,{}).get('rows',[]),hide_index=True,use_container_width=True)
   if enabled:st.warning('Projeto 2026: S2/S2′ = 5.951 no MDB e 5.828 no Excel. Base 2026 = 5.805. Preserve a Base e as mudanças futuras de taxa; escolha a fonte de abertura na aba 07 após conferência com o fiscal.')
  with t4:
   st.caption('Anos com capital positivo observado por seção. Não confundir com EFF_YEAR ou início efetivo de cada padrão; revisar os vínculos e intervenções intermediárias.')
@@ -191,7 +182,7 @@ def show_onboarding(st,contract,code):
    ops=traffic_ops+improvement_ops;st.dataframe([{**o,'key':str(o['key'])} for o in ops],hide_index=True);st.warning('Teste preliminar em workspace isolado. WorkStds.mdb contém manutenção e padrões de outros projetos; serão preservados, mas não importe todo o arquivo em workspace compartilhado. Verifique o separador decimal ponto no intl.cpl.')
    opkey=sha(json.dumps(ops,sort_keys=True).encode());auth=st.checkbox('Confirmo a hipótese de tráfego, cronograma e custos e autorizo somente cópias para teste isolado.',key='b2write_'+token+opkey)
    if auth:
-    st.download_button('Baixar plano de gravação (JSON)',json.dumps({'status':'PRELIMINAR','sha_originais':HASHES,'operacoes':ops,'fonte_cronograma':evidence,'fonte_trafego':source,'manutencao':maint},ensure_ascii=False,indent=2),file_name=f'aba9_{code}_v162_plano_mdb_PRELIMINAR.json',key='b2plan_'+token)
+    st.download_button('Baixar plano de gravação (JSON)',json.dumps({'status':'PRELIMINAR','sha_originais':HASHES,'operacoes':ops,'fonte_cronograma':evidence,'fonte_trafego':source,'manutencao':maint},ensure_ascii=False,indent=2),file_name=f'aba9_{code}_v163_plano_mdb_PRELIMINAR.json',key='b2plan_'+token)
     if st.button('Gerar e verificar MDBs retificados',key='b2go_'+token+opkey):
      st.session_state.pop('_b2_output',None)
      try:
@@ -199,7 +190,7 @@ def show_onboarding(st,contract,code):
       # Refuse unknown dependent records before changing period keys.
       for n,t in all_dbs['projeto']['tables'].items():
        if n not in ('Prj_divPeriods','Prj_sectPeriodsDiv','Prj_sectPeriodsDivVals') and 'DIVPD_ID' in t['columns'] and t['rows']:raise ValueError('Dependência adicional de período: '+n)
-      result={};audit={'versao':'1.6.2','status':'PRELIMINAR_TESTE_ISOLADO','sha_originais':HASHES,'fonte_trafego':source,'fonte_cronograma':evidence,'manutencao':maint,'custos':summary,'operacoes':ops}
+      result={};audit={'versao':'1.6.3','status':'PRELIMINAR_TESTE_ISOLADO','sha_originais':HASHES,'fonte_trafego':source,'fonte_cronograma':evidence,'manutencao':maint,'custos':summary,'operacoes':ops}
       for k in ('projeto','padroes'):
        subset=[o for o in ops if o['role']==k];apply_expected(all_dbs[k],subset);result[k]=write_copy(blobs[k],subset);verify_database(all_dbs[k],read_all(result[k]),subset)
       result['rede']=blobs['rede'];audit['sha_retificados']={k:sha(v) for k,v in result.items()};audit['verificacao']='Releitura integral das tabelas; rede preservada byte a byte.'
@@ -210,7 +201,7 @@ def show_onboarding(st,contract,code):
       st.session_state['_b2_output']=(opkey,out.getvalue())
      except Exception as e:st.error('Gravação bloqueada: '+str(e))
     saved=st.session_state.get('_b2_output')
-    if saved and saved[0]==opkey:st.success('Cópias gravadas e relidas. Simulação HDM-4 ainda não validada.');st.download_button('Baixar MDBs retificados',saved[1],file_name=f'aba9_{code}_v162_MDB_retificados_PRELIMINAR.zip',key='b2dl_'+token)
+    if saved and saved[0]==opkey:st.success('Cópias gravadas e relidas. Simulação HDM-4 ainda não validada.');st.download_button('Baixar MDBs retificados',saved[1],file_name=f'aba9_{code}_v163_MDB_retificados_PRELIMINAR.zip',key='b2dl_'+token)
  with t10:
   show_results(st,'onboard10_'+code)
  with t11:

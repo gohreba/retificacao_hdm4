@@ -204,7 +204,7 @@ def export_plan(plan,dbs):
   z.writestr('LEIA-ME.txt','PLANO PRELIMINAR. Nenhum MDB foi modificado. Não importar este ZIP no HDM-4. Os CSVs são cópias de leitura; preservar os arquivos originais e revisar a semântica dos campos antes da v1.4.')
  return out.getvalue()
 
-def show_improvements(st,data,p,m,code,uploads,scopekey):
+def show_improvements(st,data,p,m,code,uploads,scopekey,standards=None):
  from budget import get_workbook
  st.subheader('08 — Retificar Improvements | '+p['project'])
  st.info('Inspeção dos MDBs e plano de retificação. Esta aba não grava MDB, não muda objects.dat e não executa HDM-4.')
@@ -212,15 +212,19 @@ def show_improvements(st,data,p,m,code,uploads,scopekey):
  try:
   original=get_workbook(data,p,uploads)
   pkg=st.file_uploader('Pacote integrado da aba 07 (.zip)',type=['zip'],key='imp_pkg_'+scopekey)
-  candidates=standards_candidates(data)
-  chosen_std=st.selectbox('ImprovStds.mdb dentro do ZIP',[None]+candidates,index=1 if len(candidates)==1 else 0,format_func=lambda v:v or 'Não selecionado',key='imp_std_'+scopekey)
-  std_upload=st.file_uploader('Ou anexar a exportação original de Improvement Standards (.mdb)',type=['mdb'],key='imp_std_upload_'+scopekey)
-  if std_upload: std_name,std_blob=std_upload.name,std_upload.getvalue()
-  elif chosen_std:
-   with ZipFile(BytesIO(data)) as z:std_blob=z.read(chosen_std)
-   std_name=chosen_std
+  if standards:
+   std_name,std_blob=standards
+   st.caption('MDB dos padrões selecionado na identificação dos insumos: '+std_name)
   else:
-   st.warning('Exporte Improvement Standards pelo HDM-4 e anexe ImprovStds.mdb. Não utilize RunData.mdb ou WorkStds.mdb neste campo.');return
+   candidates=standards_candidates(data)
+   chosen_std=st.selectbox('ImprovStds.mdb dentro do ZIP',[None]+candidates,index=1 if len(candidates)==1 else 0,format_func=lambda v:v or 'Não selecionado',key='imp_std_'+scopekey)
+   std_upload=st.file_uploader('Ou anexar a exportação original de Improvement Standards (.mdb)',type=['mdb'],key='imp_std_upload_'+scopekey)
+   if std_upload: std_name,std_blob=std_upload.name,std_upload.getvalue()
+   elif chosen_std:
+    with ZipFile(BytesIO(data)) as z:std_blob=z.read(chosen_std)
+    std_name=chosen_std
+   else:
+    st.warning('Exporte Improvement Standards pelo HDM-4 e anexe ImprovStds.mdb. Não utilize RunData.mdb ou WorkStds.mdb neste campo.');return
   project_name,project_blob=get_blob(data,p,uploads,'project');network_name,network_blob=get_blob(data,p,uploads,'network')
   st.write('Projeto:',project_name,'| Rede:',network_name,'| Padrões:',std_name)
   # Cache apenas na sessão do usuário; dados contratuais não ficam em cache global.

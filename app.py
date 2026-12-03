@@ -8,7 +8,8 @@ from mdb_writer import VERSION, show_writer
 from results import show_results
 from dashboard import VERSION as APP_VERSION
 from catalog import CATALOG
-from onboarding import show_onboarding
+from onboarding import show_onboarding, original_schedule
+from workspace_ui import show_workspace, TAB_LABELS
 from logical import show_logical
 st.set_page_config(page_title='HDM-4 | Retificação de Estudos',layout='wide')
 st.title('HDM-4 | Retificação de Estudos')
@@ -20,40 +21,19 @@ if workmode=='Quadros Lógicos Individuais':
  show_logical(st);st.stop()
 contract=st.sidebar.selectbox('Contrato BNDES',list(CATALOG))
 code=st.sidebar.selectbox('Projeto',list(CATALOG[contract]),format_func=lambda k:CATALOG[contract][k],key='project_'+contract)
+ctx=show_workspace(st,contract,code,CATALOG[contract][code])
+if ctx is None:st.stop()
+tabs=st.tabs(TAB_LABELS)
+t1,t2,t3,t4,t5,t6,t7,t8,t9,t10,t11=tabs
 if code not in PROJECTS:
- st.subheader(CATALOG[contract][code]);show_onboarding(st,contract,code);st.stop()
-end=st.sidebar.number_input('Novo ano de conclusão',2026,2026,2026,disabled=True)
-st.sidebar.markdown('**Primeiro ano de efeitos: 2027**')
-st.info('Projeto ativo: '+PROJECTS[code]['name']+' | Contrato: '+PROJECTS[code]['contract'])
-a,b=st.columns(2)
-z=a.file_uploader('Workspace '+contract+' (.zip)',type='zip',key='workspace')
-pdf=b.file_uploader('Resumo de medição da obra (.pdf)',type='pdf',key='pdf_'+code)
-ql=st.file_uploader('Quadro Lógico (modelo de saída, opcional)',type='xlsx')
-if not z: st.info('Carregue o ZIP original (ou um ZIP com os arquivos exportados).');st.stop()
-try:
- data=z.getvalue(); inv=inventory(data); candidates=identify(data,code)
-except Exception as e:
- st.error(f'Não foi possível ler o ZIP: {e}');st.stop()
-with st.expander('Diagnóstico do ZIP — arquivos encontrados',expanded=any(len(v)!=1 for v in candidates.values())):
- st.write(f"MDBs: {len(inv['mdb'])} | Planilhas XLSX: {len(inv['xlsx'])} | Arquivos internos DAT/IDX: {len(inv['workspace'])}")
- st.dataframe([{'arquivo':label(n),'tipo':n.rsplit('.',1)[-1]} for n in inv['mdb']+inv['xlsx']+inv['workspace']],hide_index=True,use_container_width=True)
- if inv['workspace'] and not inv['mdb']: st.warning('O ZIP parece conter somente a base interna do HDM-4. Exporte separadamente o Project e a Road Network em MDB pelo HDM-4; este programa não converte objects.dat em MDB.')
- if not inv['xlsx']: st.warning('Nenhuma planilha XLSX encontrada. Anexe a planilha original Dados de Projeto HDM abaixo.')
-selection={}; uploads={}; manual=False; complete=True
-with st.expander('Identificação dos insumos — seleção ou importação manual',expanded=any(len(v)!=1 for v in candidates.values())):
- for role,title,ext in [('project','MDB do projeto','mdb'),('network','MDB da rede rodoviária','mdb'),('workbook','Planilha Dados de Projeto HDM','xlsx')]:
-  opts=[n for n in inv[ext] if not is_rundata(n)]; matches=[n for n in candidates[role] if n in opts]; default=opts.index(matches[0])+1 if len(matches)==1 else 0
-  chosen=st.selectbox(title+' dentro do ZIP',[None]+opts,index=default,format_func=lambda n:label(n) if n else 'Não selecionado',key=f'{code}_{role}_{sha(data)}')
-  upload=st.file_uploader('Ou anexar '+title,type=[ext],key=f'upload_{code}_{role}')
-  if upload:
-   if chosen: st.caption('O anexo manual tem prioridade sobre a seleção do ZIP.')
-   uploads[role]=(upload.name,upload.getvalue());manual=True
-  elif chosen:
-   selection[role]=chosen; manual=manual or len(matches)!=1 or chosen!=matches[0]
-  else: complete=False;st.warning(title+': selecione um arquivo ou anexe separadamente.')
- confirmed=st.checkbox('Confirmo que os arquivos selecionados manualmente correspondem ao projeto e à variante original indicada.',key=f'confirm_{code}_{sha(data)}') if manual else True
-if not complete or not confirmed: st.info('Complete e confirme a identificação dos insumos para continuar.');st.stop()
-if not pdf: st.info('Carregue a medição SICOP correspondente.');st.stop()
+ show_onboarding(st,contract,code,ctx,tabs);st.stop()
+data=ctx['data'];selection=ctx['selection'];uploads=ctx['uploads'];pdf=ctx['pdf'];ql=ctx['ql'];end=ctx['end']
+if not (ctx['confirmed'] and all(k in ctx['blobs'] for k in ('projeto','rede','planilha','medicao'))):
+ for tab in tabs[:9]:
+  with tab:st.info('Complete e confirme os insumos originais no painel de identificação acima.')
+ with t10:show_results(st,'tab10')
+ with t11:show_logical(st,'tab11',contract,code,ql.getvalue() if ql else None)
+ st.stop()
 try:
  m=parse_pdf(pdf.getvalue())
  if m['contract']!=PROJECTS[code]['contract']: raise ValueError(f'Contrato da medição ({m["contract"]}) não corresponde ao projeto ativo {PROJECTS[code]["name"]} ({PROJECTS[code]["contract"]}). Altere o projeto na barra lateral ou substitua a medição.')
@@ -61,7 +41,6 @@ try:
  rows,missing=reconcile(p,m)
 except KeyError as e: st.error(f'Planilha incompatível com o projeto ativo {PROJECTS[code]["name"]}: campo ou célula {e} ausente. Confira a planilha original e o projeto na barra lateral.');st.stop()
 except Exception as e: st.error(f'Falha na leitura dos insumos: {e}');st.stop()
-t1,t2,t3,t4,t5,t6,t7,t8,t9,t10,t11=st.tabs(['01 • Inventário','02 • Orçamento','03 • Tráfego','04 • Cronograma','05 • Auditoria','06 • Retificar orçamento','07 • Retificar tráfego','08 • Retificar Improvements','09 • Gerar MDBs','10 • Comparar resultados','11 • Quadros Lógicos'])
 with t1:
  st.subheader(p['project']); st.write('Projeto MDB:',p['project_mdb']);st.write('Rede MDB:',p['network_mdb']);st.write('Planilha original:',p['workbook']);st.write('Contrato / medição:',m['contract'],m['measurement'],m['date']);st.write('Quadro Lógico:',ql.name if ql else 'Não anexado — saída futura');st.warning('MDB identificado pelo nome ou seleção manual; cabeçalho verificado, tabelas não inspecionadas nesta versão. Confirme a base original no HDM-4.')
 with t2:
@@ -93,6 +72,11 @@ with t4:
   try:sched=schedule(int(start),end);st.dataframe(sched,hide_index=True,use_container_width=True)
   except ValueError:st.error('Informe um ano de início válido, não posterior a 2026.')
  st.caption('Distribuição uniforme, com ajuste residual para totalizar 100%. Ano do contrato SICOP não é assumido como ano do Improvement.')
+ if ctx['report']:
+  try:
+   from results import parse_xls
+   st.dataframe(original_schedule(parse_xls(ctx['report'].getvalue(),'agency'),code),hide_index=True,use_container_width=True)
+  except Exception as e:st.warning('Relatório original não validado: '+str(e))
 with t5:
  st.warning('Pacote de diagnóstico, não base HDM-4 retificada. Nenhum MDB ou XLSX original será alterado.')
  report={'versao':VERSION,'status':'PREVIA_NAO_APROVADA','projeto':p,'medicao':m,'reconciliacao':rows,'grupos_originais_sem_medicao':missing,'conclusao':end,'efeitos':end+1,'hipotese_trafego':mode,'trafego_previa':traffic,'cronograma_previa':sched,'quadro_logico_modelo':{'nome':ql.name,'sha256':sha(ql.getvalue())} if ql else None,'pendencias':['Validar abrangência das medições e extensão','Obter medição de supervisão','Confirmar mapeamento dos grupos e referência monetária','Inspecionar MDB e validar cronograma e tráfego com o fiscal']}
@@ -209,10 +193,10 @@ with t7:
  except Exception as e:st.error('Não foi possível preparar a retificação do tráfego: '+str(e))
 
 with t8:
- show_improvements(st,data,p,m,code,uploads,scopekey)
+ show_improvements(st,data,p,m,code,uploads,scopekey,standards=(ctx['names']['padroes'],ctx['blobs']['padroes']) if 'padroes' in ctx['blobs'] else None)
 
 with t9:
- show_writer(st,data,p,m,code,uploads,scopekey)
+ show_writer(st,data,p,m,code,uploads,scopekey,standards=(ctx['names']['padroes'],ctx['blobs']['padroes']) if 'padroes' in ctx['blobs'] else None)
 
 with t10:
  show_results(st,"tab10")

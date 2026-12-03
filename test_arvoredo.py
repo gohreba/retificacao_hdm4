@@ -45,6 +45,6 @@ class ArvoredoTests(unittest.TestCase):
  def test_reject_ambiguous_start(self):
   with self.assertRaises(ValueError):improvement_plan(self.dbs,self.summary,{'0':2024,'1':2023,'2':2023,'3':2024},'postergar')
  def test_unified_tabs(self):
-  import ast
-  for file in ('app.py','onboarding.py'):
-   tree=ast.parse(Path(__file__).with_name(file).read_text());self.assertTrue(any(len(n.args[0].elts)==11 for n in ast.walk(tree) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and n.func.attr=='tabs' and n.args and isinstance(n.args[0],ast.List)))
+  from workspace_ui import TAB_LABELS
+  self.assertEqual(len(TAB_LABELS),11)
+  self.assertEqual([x[:2] for x in TAB_LABELS],[f'{i:02}' for i in range(1,12)])
