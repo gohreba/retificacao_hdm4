@@ -147,37 +147,5 @@ def export_comparison(c):
  return out.getvalue()
 
 def show_results(st,scope='standalone'):
- st.subheader('10 — Comparar resultados originais e retificados')
- st.info('Importe os quatro relatórios XLS de cada execução. A comparação é independente das bases e das medições. Não altera arquivos HDM-4.')
- left,right=st.columns(2);batches={}
- for col,version in [(left,'original'),(right,'retificado')]:
-  with col:
-   st.markdown('#### '+version.capitalize());batches[version]={}
-   for kind,title in KINDS.items():
-    f=st.file_uploader(title,type=['xls'],key=f'res_{scope}_{version}_{kind}')
-    if f:batches[version][kind]=f
- discount=st.number_input('Taxa de desconto para VPL estimado (%)',min_value=0.,max_value=100.,value=12.,step=.5,key='res_discount_'+scope)
- if any(len(b)!=4 for b in batches.values()):st.info('Complete os oito relatórios para comparar.');return
- try:
-  parsed={v:{k:{**parse_xls(f.getvalue(),k),'filename':f.name} for k,f in b.items()} for v,b in batches.items()};c=compare(parsed['original'],parsed['retificado'],discount)
-  st.success('Estruturas, unidades, seções, anos e alternativas compatíveis.');st.write(c['study'], ' | Datas: ',c['dates'])
-  for flag in c['flags']:st.warning(flag)
-  s={r['indicador']:r for r in c['summary'] if r['secao']=='TOTAL'}
-  cols=st.columns(3)
-  for col,k,label in zip(cols,['capital_projeto','net','vpl_estimado'],['Capital Projeto','Benefício líquido não descontado','VPL estimado (t=0)']):
-   r=s[k];col.metric(label+' — retificado',f'R$ {r["retificado"]/1e6:,.3f} mi',f'{r["delta"]/1e6:+,.3f} mi vs original',delta_color='off')
-  st.caption('VPL estimado, não indicador oficial HDM-4. Valores acumulados em R$.')
-  st.dataframe(c['summary'],hide_index=True,use_container_width=True)
-  section=st.selectbox('Seção (custos agregados)',['TOTAL',*c['sections']],key='res_sec_'+scope)
-  metric=st.selectbox('Série anual',['net','capital_projeto','voc_savings','time_savings','voc_base','voc_projeto','tempo_base','tempo_projeto'],key='res_metric_'+scope)
-  chart=[{'ano':y,**{v:sum(r[metric] for r in c['annual'] if r['versao']==v and r['ano']==y and (section=='TOTAL' or r['secao']==section))/1e6 for v in ('original','retificado')}} for y in c['years']]
-  st.line_chart(chart,x='ano',y=['original','retificado']);st.caption('R$ milhões/ano. Sinal positivo de economia = benefício.')
-  st.markdown('#### Velocidade e custos unitários por classe')
-  kind=st.selectbox('Relatório',['speed','ruc'],format_func=lambda x:KINDS[x],key='res_unit_kind_'+scope)
-  sec=st.selectbox('Seção',list(c['sections']),key='res_unit_sec_'+scope);cls=st.selectbox('Classe',sorted(CLASSES),key='res_unit_cls_'+scope);met=st.selectbox('Indicador',['velocidade'] if kind=='speed' else ['voc_unit','tempo_unit','ruc_unit'],key='res_unit_metric_'+scope)
-  rr=[r for r in c['matched'][kind] if r['secao']==sec and r['classe']==cls and r['indicador']==met]
-  chart=[{'ano':y,**{f'{a} {v}':next(r[v] for r in rr if r['ano']==y and r['alternativa']==a) for a in ('BASE','PROJETO') for v in ('original','retificado')}} for y in c['years']]
-  st.line_chart(chart,x='ano',y=list(chart[0])[1:]);st.dataframe(rr,hide_index=True,use_container_width=True)
-  st.caption('Velocidade em km/h; custos unitários em R$/veículo-km. Não são médias ponderadas. Resultados agregados não demonstram causalidade nem validam os volumes de tráfego.')
-  st.download_button('Baixar comparação e auditoria (.zip)',export_comparison(c),file_name='HDM4_comparacao_resultados.zip',mime='application/zip',key='res_export_'+scope)
- except Exception as e:st.error('Comparação bloqueada: '+str(e))
+ from dashboard import show_dashboard
+ show_dashboard(st,scope)

@@ -6,9 +6,10 @@ from traffic import MODES, SHARED_MODES, prepare_traffic, load_budget_package, e
 from improvements import show_improvements
 from mdb_writer import VERSION, show_writer
 from results import show_results
+from dashboard import VERSION as APP_VERSION
 st.set_page_config(page_title='HDM-4 | Retificação de Estudos',layout='wide')
 st.title('HDM-4 | Retificação de Estudos')
-st.caption(f'v{VERSION} • BNDES 1 • Retificação e comparação de resultados • originais protegidos • gravação piloto SC-110')
+st.caption(f'v{APP_VERSION} • BNDES 1 • Retificação e dashboard de resultados • originais protegidos • gravação piloto SC-110')
 if st.sidebar.radio('Modo de trabalho',['Retificar estudos','Comparar resultados'])=='Comparar resultados':
  show_results(st);st.stop()
 code=st.sidebar.selectbox('Projeto',list(PROJECTS),format_func=lambda k:PROJECTS[k]['name'])
