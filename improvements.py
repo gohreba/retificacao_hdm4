@@ -297,8 +297,8 @@ def show_improvements(st,data,p,m,code,uploads,scopekey,standards=None):
    elif mode:
     fin=st.text_input('FIN_COST proposto (unidade original; ponto decimal)',key='imp_fin_'+sub);eco=st.text_input('ECON_COST proposto (unidade original; ponto decimal)',key='imp_eco_'+sub)
    else:fin=eco=''
-   source=st.text_input('Fonte da conferência do início, EFF_YEAR e unidade (tela HDM-4 / referência)',key='imp_src_'+sub)
-   reason=st.text_input('Justificativa da alocação do custo por padrão/seção',key='imp_reason_'+sub)
+   source='Ano e unidade selecionados na interface; MDB original inspecionado; sem fonte textual.'
+   reason=str(mode or 'Critério não selecionado')+' — seleção registrada automaticamente.'
    if start and scale:
     try:
      sy=integer(start,'Início'); vals=schedule_values(sy,2026,len(SLOTS),scale)

@@ -4,7 +4,7 @@ Reject mismatched metadata, duplicate keys, missing sections/years and ambiguous
 """
 import math
 from itertools import product
-from results import find_value, year, norm, number
+from results import find_value, year, norm, number, scenario_value
 from core import sha
 
 CLASSES=('VL','ON','VC1','VC2')
@@ -32,7 +32,7 @@ def blocks(grid,c,kind,year_col=1):
   s=find_value(b,'Sect ID:');a=find_value(b,'Alternative:').upper();length=find_value(b,'Length:')
   need(s in c['sections'] and a in ('BASE','PROJETO'),'Seção ou alternativa incompatível.')
   need((s,a) not in seen,'Bloco duplicado.');seen.add((s,a))
-  need(norm(find_value(b,'Sensitivity:'))==c['sensitivity'],'Cenário de sensibilidade diferente.')
+  need(scenario_value(b)==c['sensitivity'],'Cenário de sensibilidade diferente.')
   need(math.isclose(number(length.lower().replace('km','').strip()),c['sections'][s],abs_tol=1e-6),'Extensão diferente da aba 10.')
   annual={}
   for r in b:
@@ -74,6 +74,20 @@ def aggregate(data,c,kind,unit,alt,years,target_unit):
  need(is_equiv==('CO2e' in unit),'CO2 e CO2 equivalente não são intercambiáveis.')
  return sum(data[s,alt,y] for s in c['sections'] for y in years)/(1000 if unit.startswith('kg') else 1)
 
+def detect_columns(grid,kind):
+ """Only suggest a layout if all matching headers agree. No guess on ambiguous IRI."""
+ candidates=set()
+ for row in grid:
+  labels=[norm(v) for v in row];yy=[i+1 for i,v in enumerate(labels) if v in ('year','ano')]
+  if len(yy)!=1:continue
+  if kind=='aadt':
+   cols=[[i+1 for i,v in enumerate(labels) if v==norm(k)] for k in CLASSES]
+   if all(len(x)==1 for x in cols):candidates.add((yy[0],tuple(x[0] for x in cols)))
+  elif kind=='iri':
+   cc=[i+1 for i,v in enumerate(labels) if v in ('iri','iri (m/km)','roughness (m/km)','irregularidade (m/km)')]
+   if len(cc)==1:candidates.add((yy[0],tuple(cc)))
+ return next(iter(candidates)) if len(candidates)==1 else None
+
 def guided(st,c,kind,token):
  title={'aadt':'AADT por categoria','iri':'IRI por seção','co2':'Emissões anuais totais por seção'}[kind]
  st.markdown('**'+title+'**')
@@ -83,9 +97,12 @@ def guided(st,c,kind,token):
  st.caption('Confira o título, os cabeçalhos e a unidade; não use relatórios de custo ou totais cumulativos. Colunas numeradas a partir de 1.')
  with st.expander('Prévia das primeiras 60 linhas do XLS',expanded=True):
   st.dataframe([{str(i+1):str(v) for i,v in enumerate(r)} for r in grid[:60]],hide_index=True)
- y=int(st.number_input('Coluna do ano',min_value=1,max_value=100,value=1,key=token+'_year'))
+ # Suggest unambiguous headers, retaining guided confirmation for unknown Crystal layouts.
+ inferred=detect_columns(grid,kind)
+ if inferred:st.caption('Colunas sugeridas automaticamente pelos cabeçalhos; confira a unidade.')
+ y=int(st.number_input('Coluna do ano',min_value=1,max_value=100,value=inferred[0] if inferred else 1,key=token+'_year'))
  labels=CLASSES if kind=='aadt' else (title,)
- cols=[int(st.number_input('Coluna — '+k,min_value=1,max_value=100,value=i+2,key=token+'_col'+str(i))) for i,k in enumerate(labels)]
+ cols=[int(st.number_input('Coluna — '+k,min_value=1,max_value=100,value=inferred[1][i] if inferred else i+2,key=token+'_col'+str(i))) for i,k in enumerate(labels)]
  unit=st.selectbox('Unidade confirmada no relatório',{'aadt':['veic/dia'],'iri':['m/km'],'co2':['kg/ano','t/ano','kg CO2e/ano','t CO2e/ano']}[kind],key=token+'_unit')
  if not st.checkbox('Confirmo que o relatório, colunas, unidade e grandeza correspondem a '+title+'; dados da execução retificada.',key=token+'_confirm_'+str([y,cols,unit])):return None
  data=parse_complement(grid,c,kind,cols,unit,y)

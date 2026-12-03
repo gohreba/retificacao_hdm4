@@ -1,0 +1,221 @@
+"""2027 indicators: historical cells are never overwritten. Maintenance uses actual complementary runs."""
+import io,json,math,re,zipfile,calendar
+from itertools import product
+from lxml import etree as E
+from core import norm,sha,xlsx_read
+from logical import PROFILES,CLASSES,ROW_LABELS,require,finite,safe_zip,sheet_xml,Q,dump,traffic_data,traffic_metrics,traffic_cost_check,check_study,csv_out,csv_read
+from catalog import CATALOG
+from dashboard import load_package,base_checks
+from results import parse_xls,description_key
+from report_inputs import guided,aggregate
+VERSION='1.6.8'
+PAVING={'B2_SC-465','B2_SC-156','B3_SC-350','B3_SC-492'}
+VALIDATED={'SC-110':33.39,'SC-283':25.24}
+UNITS={'volume':'Veículos','los':'Classe','iri':'m/km','cost':'R$/veíc','speed':'km/h','time':'min','cargo':'%','maintenance':'R$/veículo'}
+LABELS={'volume':'Volume anual de tráfego','los':'Nível de serviço','iri':'Índice de irregularidade longitudinal – IRI','cost':'Custo operacional da rota completa','speed':'Velocidade média','time':'Tempo de viagem','cargo':'Percentual de veículos de carga','maintenance':'Custo de manutenção pós-obra'}
+
+def cargo_share(c,t,y,sections=None):
+ ss=sections or c['sections'];keys=list(product(ss,CLASSES,[y]));require(all(k in t and 'PROJETO' in t[k] for k in keys),'Tráfego incompleto por seção/classe.')
+ weights={k:finite(t[k]['PROJETO'])*c['sections'][k[0]] for k in keys};require(min(weights.values())>=0 and sum(weights.values())>0,'Tráfego inválido.')
+ return 100*sum(v for k,v in weights.items() if k[1] in ('VC1','VC2'))/sum(weights.values())
+
+def maintenance_period(code,years=None):
+ n=years or (20 if code in PAVING else 10);require(n in (10,20),'Período deve ser 10 ou 20 anos.');return 2027,2026+n
+
+def maintenance_actual(report,t,sections,a,b,days_mode='365'):
+ require(a==2027 and b in (2036,2046),'Período pós-obra inválido.');require(set(range(a,b+1))<=set(report['years']),'Horizonte insuficiente: sem extrapolação.')
+ require(sections and set(sections)<=set(report['lengths']),'Escopo de manutenção inválido.')
+ idx={(r['secao'],r['ano']):r for r in report['records'] if r['alternativa']=='PROJETO'};L=sum(report['lengths'][s] for s in sections);out=[]
+ for y in range(a,b+1):
+  keys=list(product(sections,CLASSES,[y]));require(all(k in t and 'PROJETO' in t[k] for k in keys),'AADT incompleto em '+str(y))
+  ns=[finite(t[k]['PROJETO']) for k in keys];require(min(ns)>=0,'AADT negativo.')
+  vmd=sum(n*report['lengths'][k[0]] for k,n in zip(keys,ns))/L;days=366 if days_mode=='calendario' and calendar.isleap(y) else 365
+  rec=sum(idx[s,y]['recurrent'] for s in sections);special=sum(idx[s,y]['special'] for s in sections);require(rec>=0 and special>=0,'Manutenção negativa.')
+  out.append(dict(ano=y,recorrente=rec,especial=special,vmd_equiv=vmd,dias=days,veiculos=vmd*days))
+ total=sum(r['recorrente']+r['especial'] for r in out);n=sum(r['veiculos'] for r in out);require(n>0,'Denominador nulo.')
+ return total/n,out
+
+def check_complement(c,r,code):
+ check_study(r,code);require(norm(r['study'])==norm(c['study']),'Estudo complementar diferente da aba 10.');require(r['sensitivity']==c.get('sensitivity'),'Cenário complementar diferente.')
+ require(r['lengths'].keys()==c['sections'].keys() and all(math.isclose(v,c['sections'][k],abs_tol=1e-6) for k,v in r['lengths'].items()),'Rede complementar diferente.')
+ require(r['years'][0]==c['years'][0],'Ano inicial alterado.');require(set(c['years'])<=set(r['years']),'Simulação complementar não cobre horizonte original.')
+ old={(x['secao'],x['alternativa'],x['ano'],x['indicador']):x['retificado'] for x in c['matched']['agency']};
+ for x in r['records']:
+  if x['ano'] not in c['years']:continue
+  for m in ('capital','recurrent','special','voc','time'):
+   require(math.isclose(x[m],old[x['secao'],x['alternativa'],x['ano'],m],rel_tol=1e-6,abs_tol=2),'Simulação complementar diverge no período comum: '+str((x['secao'],x['alternativa'],x['ano'],m)))
+ return {'study':r['study'],'dates':[None,r['date']],'years':r['years'],'sections':r['lengths'],'sensitivity':r['sensitivity']}
+
+def make_rows(c,code,t=None,traffic_source='',iri=None,los=None,maint=None,days='365',sections=None):
+ rows=[];ss=sections or list(c['sections']);require(ss and set(ss)<=set(c['sections']),'Escopo inválido.')
+ cc={**c,'sections':{s:c['sections'][s] for s in ss}}
+ vals={};err='Tráfego indisponível.'
+ if t is not None:
+  try:
+   tm=traffic_metrics(cc,t,'PROJETO',2027,'voc_unit',days);vals.update({k:tm[k] for k in ('volume','speed','time')});vals['cost']=tm['cost_route'];vals['cargo']=cargo_share(cc,t,2027)
+  except (ValueError,KeyError) as e:err=str(e)
+ vals.update(iri=iri,los=los,maintenance=maint)
+ methods={'volume':'Σ(VMD×L)/ΣL × dias','speed':'Σ(VMD×L)/Σ(VMD×L/v)','time':'60×ΣL/v equivalente','cost':'Σ(VMD×L×VOC)/Σ(VMD×L) × ΣL; Real','cargo':'100×Σ(L×VMD carga)/Σ(L×VMD total)','iri':'Σ(IRI×L)/ΣL','los':'Valor informado; não recalculado','maintenance':'Σ(recurrent+special em R$)/Σ(VMD equivalente×dias); sem capital'}
+ for k,u in UNITS.items():
+  v=vals.get(k);status='PENDENTE' if v is None else 'CALCULADO_PRELIMINAR';src=traffic_source if k in ('volume','speed','time','cost','cargo') else 'Relatório complementar HDM-4' if k in ('iri','maintenance') else 'Informação manual'
+  if k=='cargo' and v is not None and code in VALIDATED and abs(v-VALIDATED[code])<0.005 and set(ss)==set(c['sections']):status='COINCIDE_COM_VALOR_VALIDADO_ISMAEL_03/12/2026'
+  rows.append(dict(indicador=k,descricao=LABELS[k],unidade=u,valor=v,status=status,metodo=methods[k],fonte=src,pendencia=(err if k in ('volume','speed','time','cost','cargo') else 'Insumo complementar ausente') if v is None else ''))
+ return rows
+
+def export_sheet(raw,code,rows):
+ """Append explicit 2027 block to right of old layouts; never overwrite historical units or cells."""
+ sheet=PROFILES[code][0];require(sheet in xlsx_read(raw),'Aba individual não localizada: '+sheet)
+ with safe_zip(raw) as z:
+  wb,path,root=sheet_xml(z,sheet);sd=root.find(Q('sheetData'));allcells={c.get('r'):c for c in sd.iter(Q('c'))}
+  def colnum(s):
+   n=0
+   for a in re.match('[A-Z]+',s).group():n=n*26+ord(a)-64
+   return n
+  def colname(n):
+   s=''
+   while n:n,r=divmod(n-1,26);s=chr(65+r)+s
+   return s
+  data=xlsx_read(raw)[sheet];existing=[k for k,v in data.items() if v=='Indicadores retificados — 2027 (v1.6.8)'];require(len(existing)<=1,'Bloco 2027 duplicado.')
+  # If a model explicitly has the 2027 column and matching units, fill those cells too, never replace formulas.
+  header=next((i for i in range(1,5) if norm(data.get('C'+str(i),''))=='indicadores'),None)
+  require(header is not None,'Cabeçalho de indicadores não reconhecido.')
+  target=[re.match('[A-Z]+',k).group() for k,v in data.items() if re.fullmatch('[A-Z]+'+str(header),k) and str(v).strip() in ('2027','2027.0','Situação PROJETO - 2027','Situação PROJETO — 2027')]
+  def put(addr,v):
+   if v is None:return
+   cell=allcells.get(addr);rownum=int(re.search(r'\d+$',addr).group())
+   if cell is None:
+    row=next((r for r in sd if r.get('r')==str(rownum)),None)
+    if row is None:row=E.SubElement(sd,Q('row'),r=str(rownum))
+    cell=E.SubElement(row,Q('c'),r=addr);allcells[addr]=cell
+    ordered=sorted([n for n in row if n.tag==Q('c')],key=lambda n:colnum(n.get('r')))
+    for n in ordered:row.remove(n);row.append(n)
+   require(cell.find(Q('f')) is None,'Fórmula protegida: '+addr)
+   for n in list(cell):
+    if n.tag in (Q('v'),Q('is')):cell.remove(n)
+   if isinstance(v,str):cell.set('t','inlineStr');E.SubElement(E.SubElement(cell,Q('is')),Q('t')).text=v
+   else:cell.attrib.pop('t',None);E.SubElement(cell,Q('v')).text=str(finite(v))
+  start=colnum(existing[0]) if existing else max(map(colnum,allcells))+2
+  cols=[colname(start+i) for i in range(5)];put(cols[0]+'1','Indicadores retificados — 2027 (v1.6.8)')
+  for col,v in zip(cols,['Indicador','Unidade','Valor 2027','Situação','Método']):put(col+'2',v)
+  for i,r in enumerate(rows,3):
+   for col,v in zip(cols,[r['descricao'],r['unidade'],r['valor'] if r['valor'] is not None else 'Pendente',r['status'],r['metodo']]):put(col+str(i),v)
+  if len(target)==1:
+   for r in rows:
+    if r['valor'] is None:continue
+    for k,v in data.items():
+     if not re.fullmatch(r'C\d+',k):continue
+     y=int(k[1:]);label=norm(v);metric=r['indicador'];prefix=ROW_LABELS.get(metric,'')
+     matches=label.startswith(prefix) if prefix else ('veiculos de carga' in label and metric=='cargo')
+     if not matches:continue
+     u=norm(data.get('D'+str(y),'')).replace(' ','');accepted={'cost':('r$/veic','r$/veiculo'),'maintenance':('r$/veiculo','r$/(veic.dia)'),'cargo':('%',),'time':('minutos','min'),'speed':('km/h',),'volume':('veiculos',),'iri':('m/km',),'los':('classe',)}
+     if metric not in accepted or u not in accepted[metric]:continue
+     addr=target[0]+str(y);cell=allcells.get(addr)
+     if cell is not None and cell.find(Q('f')) is not None:continue
+     # Excel percentage styles use fractions. For blank/unformatted target use displayed percentage points.
+     value=r['valor']
+     if metric=='cargo' and cell is not None and 'xl/styles.xml' in z.namelist():
+      styles=E.fromstring(z.read('xl/styles.xml'));xfs=styles.find(Q('cellXfs'));sid=int(cell.get('s','0'));fmt=int(xfs[sid].get('numFmtId','0'));custom=styles.find(Q('numFmts'));formatcode=next((n.get('formatCode','') for n in custom if int(n.get('numFmtId'))==fmt),'') if custom is not None else ''
+      if fmt in (9,10) or '%' in formatcode:value/=100
+     put(addr,value)
+  # Extend sheet dimension without shrinking existing range.
+  dim=root.find(Q('dimension'));last=max(int(re.search(r'\d+$',k).group()) for k in allcells);right=colname(max(map(colnum,allcells)))
+  if dim is not None:dim.set('ref','A1:'+right+str(last))
+  cpr=wb.find(Q('calcPr'))
+  if cpr is not None:cpr.set('fullCalcOnLoad','1')
+  out=io.BytesIO()
+  with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as dest:
+   for f in z.infolist():dest.writestr(f,dump(root) if f.filename==path else dump(wb) if f.filename=='xl/workbook.xml' else z.read(f.filename))
+  return out.getvalue()
+
+def horizon_operation(db,code,end):
+ rr=db['tables']['Project']['rows'];require(len(rr)==1,'MDB deve conter um único projeto.');r=rr[0];check_study({'study':r['NAME']},code);old=int(float(r['END_YEAR']));require(old<end and end in (2036,2046),'Horizonte já suficiente ou inválido.')
+ key={'NAME':r['NAME']};return {'role':'projeto','table':'Project','key':key,'action':'UPDATE','field':'END_YEAR','old':r['END_YEAR'],'new':str(end)}
+
+def show_logical(st,scope='standalone11',contract=None,code=None,template=None):
+ st.subheader('11 — Quadros Lógicos Individuais | indicadores 2027')
+ st.caption('Preserva as referências históricas. Memória de cálculo automática; nenhuma justificativa textual obrigatória.')
+ if contract is None:contract=st.selectbox('Contrato BNDES',list(CATALOG),key=scope+'_contract')
+ if code is None:code=st.selectbox('Projeto',list(CATALOG[contract]),format_func=lambda k:CATALOG[contract][k],key=scope+'_code_'+contract)
+ key=scope+'_'+code;sessionkey='ql168_consolidado_'+contract
+ u=st.file_uploader('Modelo Excel original ou consolidado (.xlsx)',type='xlsx',key=key+'_template');raw=u.getvalue() if u else template
+ if raw is None:return
+ if st.session_state.get(sessionkey):
+  if st.button('Limpar consolidação desta sessão (não altera arquivos baixados)',key=key+'_clear'):
+   st.session_state.pop(sessionkey,None);st.session_state.pop(sessionkey+'_audits',None)
+  elif st.checkbox('Continuar no Excel consolidado desta sessão',value=not bool(u),key=key+'_consolidate'):
+   raw=st.session_state[sessionkey]
+ cp=st.file_uploader('ZIP da aba 10 — comparação original × retificado',type='zip',key=key+'_cmp')
+ if not cp:return
+ try:
+  c=load_package(cp.getvalue());check_study(c,code);require(2027 in c['years'],'2027 ausente na simulação.');token=key+'_'+sha(cp.getvalue());st.write('Estudo:',c['study'],'| horizonte:',c['years'][0],c['years'][-1]);st.dataframe(base_checks(c),hide_index=True)
+  if c['flags']:st.warning('Alertas da comparação: '+' | '.join(c['flags']))
+  if any(r['Registros divergentes'] for r in base_checks(c)):st.warning('A alternativa BASE diverge; resultados ainda preliminares.')
+  st.markdown('**Escopo dos indicadores**');ss=st.multiselect('Seções da rota avaliada (excluir rotas alternativas não integrantes da obra)',list(c['sections']),default=list(c['sections']),key=token+'_sections');require(ss,'Selecione o escopo da rota.')
+  if code in ('B2_SC-156','B3_SC-492'):
+   st.warning('Rede inclui rotas adicionais: confirme a extensão e as seções da obra, evitando dupla contagem de rotas.')
+   require(st.checkbox('Escopo físico da rota conferido',key=token+'_scope_'+sha(str(ss).encode())),'Selecione e confira o escopo físico antes de calcular.')
+  typ=st.radio('Dados de tráfego',['ZIP aba 07 — projeção','Relatório XLS AADT efetivo','CSV AADT efetivo','Sem tráfego'],key=token+'_type');t=None;src='';meta={};days='365'
+  if typ=='Relatório XLS AADT efetivo':
+   x=guided(st,c,'aadt',token+'_aadt');
+   if x:t,meta=x;src=meta['arquivo']+' | '+meta['sha256']
+  elif typ!='Sem tráfego':
+   planned=typ.startswith('ZIP');f=st.file_uploader('Dados de tráfego',type='zip' if planned else 'csv',key=token+'_traffic_'+typ)
+   if not planned:st.download_button('Modelo CSV AADT',csv_out([dict(secao=s,classe=k,ano=y,vmd_base='',vmd_projeto='') for s,k,y in product(c['sections'],CLASSES,c['years'])]),'aba11_modelo_aadt.csv',key=token+'_csv')
+   if f:t=traffic_data(f.getvalue(),c,code,planned);src=typ+' | '+f.name+' | '+sha(f.getvalue())
+  if t is not None:
+   try:st.dataframe([traffic_cost_check(c,t,'PROJETO',2027)],hide_index=True)
+   except (ValueError,KeyError) as e:st.warning(str(e))
+  st.markdown('**IRI e nível de serviço**');iri=None;los=None;iri_meta=None
+  try:
+   x=guided(st,c,'iri',token+'_iri')
+   if x:
+    vals,iri_meta=x;iri=aggregate(vals,{**c,'sections':{s:c['sections'][s] for s in ss}},'iri',iri_meta['unidade'],'PROJETO',[2027],'m/km')
+  except Exception as e:st.warning('IRI pendente: '+str(e))
+  if iri is None and st.checkbox('Informar IRI de 2027 extraído do gráfico por seção',key=token+'_iri_manual'):
+   vals={s:st.number_input('IRI '+s+' (m/km)',min_value=0.0,value=None,step=0.1,key=token+'_iri_'+s) for s in ss}
+   if all(v is not None for v in vals.values()):
+    iri=sum(vals[s]*c['sections'][s] for s in ss)/sum(c['sections'][s] for s in ss);iri_meta={'tipo':'valores informados pelo operador, não extraídos automaticamente','valores_por_secao':vals}
+  los=st.selectbox('Nível de serviço 2027 (opcional, resultado externo)',[None,*'ABCDEF'],key=token+'_los')
+  st.markdown('**Manutenção pós-obra**');n=st.radio('Vida útil de projeto',[10,20],index=int(code in PAVING),format_func=lambda v:f'{v} anos',key=token+'_life');a,b=maintenance_period(code,n);st.info(f'Período: {a}–{b}. Horizonte econômico original: {c["years"][-1]}.')
+  with st.expander('Gerar cópia complementar do Project MDB (somente horizonte)',expanded=False):
+   f=st.file_uploader('Project MDB retificado, já validado no HDM-4',type='mdb',key=token+'_mdb');st.warning('Use workspace isolado. Confira validade das taxas futuras, manutenção e efeitos de fim do horizonte. A cópia não substitui a análise econômica.')
+   if f and st.checkbox('Project MDB corresponde à execução retificada da aba 10; preservar configuração e conferir taxas futuras',key=token+'_mdbok_'+sha(f.getvalue())) and st.button('Gerar MDB complementar',key=token+'_gen'):
+    from mdb_writer import read_all,write_copy,verify_database
+    blob=f.getvalue();db=read_all(blob);op=horizon_operation(db,code,b);require(int(float(op['old']))==c['years'][-1],'O Project MDB não tem o horizonte do estudo da aba 10.');result=write_copy(blob,[op]);verify_database(db,read_all(result),[op]);st.session_state[token+'_horizon']=(sha(blob),b,result,op)
+   saved=st.session_state.get(token+'_horizon')
+   if f and saved and saved[:2]==(sha(f.getvalue()),b):st.download_button('Baixar Project MDB complementar',saved[2],file_name=f'aba11_{code}_manutencao_{b}.mdb',key=token+'_horizondl');st.json(saved[3])
+  maint=None;annual=[];mmeta=None
+  f=st.file_uploader('Custos anuais da simulação complementar — Road Agency and User Cost Streams (Undiscounted) (.xls)',type='xls',key=token+'_mcost')
+  if f:
+   try:
+    report=parse_xls(f.getvalue(),'agency');cc=check_complement(c,report,code);require(b<=cc['years'][-1],'Horizonte complementar insuficiente.');x=guided(st,cc,'aadt',token+'_maadt_'+sha(f.getvalue()))
+    if x:
+     tt,tm=x;maint,annual=maintenance_actual(report,tt,ss,a,b);mmeta={'custos_sha256':sha(f.getvalue()),'custos_arquivo':f.name,'trafego':tm,'data':report['date'],'periodo':[a,b]};st.dataframe(annual,hide_index=True);st.metric('Manutenção por passagem equivalente',f'R$ {maint:.5f}')
+   except Exception as e:st.warning('Manutenção pendente: '+str(e))
+  rr=make_rows(c,code,t,src,iri,los,maint,days,ss)
+  if iri_meta and iri_meta.get('tipo','').startswith('valores informados'):
+   next(r for r in rr if r['indicador']=='iri').update(fonte='Valores informados pelo operador',status='INFORMADO_PRELIMINAR')
+  if los is not None:next(r for r in rr if r['indicador']=='los')['status']='INFORMADO_PRELIMINAR'
+  with st.expander('Emissões de CO₂ — relatório complementar opcional',expanded=False):
+   try:
+    d=xlsx_read(raw)[PROFILES[code][0]];rows=[int(k[1:]) for k,v in d.items() if re.fullmatch(r'C\d+',k) and norm(v).startswith('emissao de co2')]
+    if rows:
+     unit=str(d['D'+str(rows[0])]);x=guided(st,c,'co2',token+'_co2')
+     if x:
+      vals,co2meta=x;val=aggregate(vals,{**c,'sections':{s:c['sections'][s] for s in ss}},'co2',co2meta['unidade'],'PROJETO',[2027],unit);rr.append(dict(indicador='co2',descricao='Emissões de CO₂ em 2027',unidade=unit,valor=val,status='CALCULADO_PRELIMINAR',metodo='Soma por seção no ano 2027',fonte=co2meta['arquivo']+' | '+co2meta['sha256'],pendencia=''))
+   except Exception as e:st.warning('CO₂ pendente: '+str(e))
+  st.dataframe(rr,hide_index=True)
+  st.caption('Modelos antigos: bloco 2027 separado, à direita, com unidades próprias; nenhuma alteração nas colunas históricas. Modelo atualizado com coluna 2027: preenchimento também nas células compatíveis, sem sobrescrever fórmulas. QL Geral não recalculado.')
+  if any(r['valor'] is not None for r in rr):
+   result=export_sheet(raw,code,rr);audit={'versao':VERSION,'status':'PRELIMINAR','projeto_codigo':code,'sha_modelo':sha(raw),'sha_saida':sha(result),'sha_comparacao':sha(cp.getvalue()),'escopo':ss,'periodo':[a,b],'trafego':src,'iri':iri_meta,'manutencao':mmeta,'indicadores':rr,'memoria_manutencao':annual}
+   out=io.BytesIO();name=f'aba11_{contract.replace(" ","")}_Quadros_Logicos_2027_PRELIMINAR.xlsx'
+   with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:z.writestr(name,result);z.writestr('auditoria_quadro_logico.json',json.dumps(audit,ensure_ascii=False,indent=2));z.writestr('indicadores.csv',csv_out(rr));z.writestr('manutencao_anual.csv',csv_out(annual) if annual else '')
+   if st.button('Incorporar este projeto ao Excel consolidado da sessão',key=token+'_save'):
+    st.session_state[sessionkey]=result;audits=dict(st.session_state.get(sessionkey+'_audits',{}));audits[code]=audit;st.session_state[sessionkey+'_audits']=audits;st.success('Projeto incorporado. Selecione o próximo projeto do mesmo contrato.')
+   if st.session_state.get(sessionkey):
+    allzip=io.BytesIO()
+    with zipfile.ZipFile(allzip,'w',zipfile.ZIP_DEFLATED) as z:
+     z.writestr(name,st.session_state[sessionkey]);z.writestr('auditoria_projetos_sessao.json',json.dumps(st.session_state.get(sessionkey+'_audits',{}),ensure_ascii=False,indent=2))
+    st.download_button('Baixar consolidado do contrato + auditorias da sessão',allzip.getvalue(),file_name=f"aba11_{contract.replace(chr(32),chr(95))}_consolidado_v168.zip",key=token+'_allzip')
+   st.download_button('Baixar Excel atualizado (.xlsx)',result,file_name=name,key=token+'_dl');st.download_button('Baixar Excel + memória de cálculo (.zip)',out.getvalue(),file_name=f'aba11_{code}_v168_Quadro_Logico_PRELIMINAR.zip',key=token+'_zip')
+ except Exception as e:st.error('Quadro Lógico: '+str(e))

@@ -54,7 +54,7 @@ def show_budget_retification(st,p,m,code,original,key=None,blockers=()):
  sup=None; fonte=''; sup_ok=True
  if mode_sup.startswith('Informar'):
   sup=st.number_input('Valor acumulado de supervisão (R$), antes do fator original',min_value=0.0,value=float(p['supervision_original']),step=100.0,format='%.2f',key='supval_'+scopekey)
-  fonte=st.text_input('Fonte: contrato, medição e data da supervisão',key='supsource_'+scopekey)
+  fonte='Valor informado pelo operador; comprovação documental pendente.'
   sup_ok=bool(fonte.strip())
  else:st.warning('A supervisão original permanece provisória. O custo global não será considerado definitivo.')
  try:
@@ -76,7 +76,7 @@ def show_budget_retification(st,p,m,code,original,key=None,blockers=()):
     output.writestr(name,result);output.writestr('auditoria_orcamento.json',json.dumps(audit,ensure_ascii=False,indent=2));output.writestr('grupos_retificados.csv',csv_bytes(mapped))
    st.download_button('Baixar pacote de retificação do orçamento (.zip)',package.getvalue(),file_name=f'aba6_{code}_orcamento_{suffix}.zip',mime='application/zip',key='package_'+scopekey)
    return result,audit,csv_bytes(mapped),package.getvalue()
-  else:st.info('A exportação exige as quatro confirmações e, se informada supervisão medida, sua fonte documental.')
+  else:st.info('A exportação exige as quatro confirmações. A supervisão informada manualmente permanece sujeita à comprovação documental.')
  except Exception as e:st.error('Não foi possível preparar/exportar o orçamento: '+str(e))
 
  return None

@@ -10,8 +10,8 @@ from results import show_results
 from dashboard import VERSION as APP_VERSION
 from catalog import CATALOG
 from onboarding import show_onboarding, original_schedule
-from workspace_ui import show_workspace, TAB_LABELS
-from logical import show_logical
+from workspace_ui import show_workspace, TAB_LABELS, attach_schedule_report
+from logical168 import show_logical
 from workflow_ui import show_traffic_series, show_schedule_header, show_schedule_evidence
 st.set_page_config(page_title='HDM-4 | Retificação de Estudos',layout='wide')
 st.title('HDM-4 | Retificação de Estudos')
@@ -27,6 +27,7 @@ ctx=show_workspace(st,contract,code,CATALOG[contract][code])
 if ctx is None:st.stop()
 tabs=st.tabs(TAB_LABELS)
 t1,t2,t3,t4,t5,t6,t7,t8,t9,t10,t11=tabs
+ctx=attach_schedule_report(st,ctx,t4,code)
 if code not in PROJECTS:
  from expansion import PROFILES as EXPANSION_PROFILES
  if code in EXPANSION_PROFILES:

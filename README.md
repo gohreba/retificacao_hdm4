@@ -1,3 +1,17 @@
+# HDM-4 | Retificação de Estudos — v1.6.8
+
+## Alterações desta versão
+
+- Removidos os campos de digitação obrigatória de fonte e justificativa das telas de orçamento, Improvements e cronograma. A auditoria registra automaticamente arquivos, hashes, metadados e escolhas; a comprovação documental da supervisão manual continua pendente. Confirmações técnicas de escopo, unidades, segurança e gravação permanecem.
+- O relatório original de custos anuais foi deslocado para a aba 04. Não é exigido na importação inicial nem para retificar orçamento/tráfego. BNDES 1: opcional. Perfis BNDES 2/3 que dependem da evidência de início efetivo: obrigatório para concluir cronograma e gravar. Em Arvoredo revisão 2 mantém-se a exigência de nova simulação original.
+- Aba 11: resultados 2027, custo VOC da rota completa (R$/veículo), participação VC1+VC2 ponderada por veículo-km, IRI ponderado por extensão (importação XLS guiada com sugestão de colunas ou valores de gráfico por seção), velocidade e tempo equivalentes. Nível de serviço informado externamente, não calculado. CO₂ opcional.
+- Manutenção: período pós-obra 2027–2036 (restauração) ou 2027–2046 (pavimentação); custos recorrentes + especiais em reais divididos pelas passagens equivalentes acumuladas. Não incluir capital; verificar intervenções futuras classificadas em outras rubricas. Exige relatório complementar de custos e AADT efetivamente simulado; bloqueia horizonte incompleto e divergências no período comum com a aba 10. Não extrapola custos.
+- Geração experimental de cópia complementar do Project MDB: altera exclusivamente END_YEAR, confere nome e horizonte, relê e verifica as tabelas. Requer Java/Maven/Jackcess e ambiente HDM-4 isolado; não testada aqui com gravação binária. Conferir taxas e padrões futuros no HDM-4. Não substituir estudo econômico.
+- Consolidação por contrato na sessão, com download do Excel consolidado e auditorias; também é possível usar o Excel acumulado como novo modelo. Preserva referências históricas. Modelos antigos têm bloco adicional de indicadores 2027 à direita com unidades explícitas (não troca a unidade histórica). Quando há coluna 2027 já identificada, preenche também células compatíveis que não têm fórmulas. QL Geral permanece sem recálculo/validação. O layout oficial atualizado do fiscal ainda precisa ser testado.
+- Validação local: 108 testes unitários executados com sucesso, incluindo os dois casos reais BNDES 1 de composição de carga e VOC, consolidação sem modificação das células históricas e cálculo sintético de manutenção. Streamlit, xlrd e Maven não disponíveis no ambiente de teste; execução publicada, importação XLS real complementar e gravação binária deverão ser testadas.
+
+## Histórico das versões anteriores
+
 # HDM-4 | Retificação de Estudos — v1.6.7
 
 ## v1.6.7 — compatibilidade dos relatórios de comparação

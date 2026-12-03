@@ -33,7 +33,7 @@ def show_onboarding(st,contract,code,ctx,tabs):
  enabled=code==CODE
  inv=ctx['inv'];names=ctx['names'];blobs=ctx['blobs'];pdf=ctx['pdf'];ql=ctx['ql'];report=ctx['report'];token=ctx['token']
  t1,t2,t3,t4,t5,t6,t7,t8,t9,t10,t11=tabs
- info={'versao':'1.6.7','contrato_bndes':contract,'projeto_codigo':code,'projeto':CATALOG[contract][code],'status':'DIAGNOSTICO_PRELIMINAR','arquivos':{r:{'nome':names[r],'sha256':sha(b)} for r,b in blobs.items()},'inventario':inv}
+ info={'versao':'1.6.8','contrato_bndes':contract,'projeto_codigo':code,'projeto':CATALOG[contract][code],'status':'DIAGNOSTICO_PRELIMINAR','arquivos':{r:{'nome':names[r],'sha256':sha(b)} for r,b in blobs.items()},'inventario':inv}
  with t1:
   st.info('Retificação preliminar de Chapecó–Arvoredo, condicionada à validação dos insumos.' if enabled else 'Perfil de gravação ainda não validado: diagnóstico e comparação disponíveis; bloqueios específicos dentro das abas.')
   st.subheader(CATALOG[contract][code])
@@ -135,11 +135,11 @@ def show_onboarding(st,contract,code,ctx,tabs):
     info['relatorio_original']={k:r[k] for k in ('study','date','sensitivity','years','lengths','sha256')};info['cronograma_capital_original']=schedule;schedule_rows=schedule
     show_schedule_evidence(st,schedule)
    except Exception as e:info['erro_relatorio_original']=str(e);schedule_errors.append('Relatório original não validado: '+str(e));st.warning(schedule_errors[-1])
-  else:schedule_errors.append('Anexe o relatório de custos original acima.');st.info(schedule_errors[-1])
+  else:schedule_errors.append('Anexe o relatório de custos original na aba 04.');st.info(schedule_errors[-1])
   if schedule_rows:st.success('Cronograma original conferido por seção. A confirmação individual da terceira faixa ocorre na aba 08.')
   if revision=='referencia_2':
-   st.warning('MIN_INTVL da manutenção rotineira (padrão 2) mudou de 0 para 1. O relatório anterior não comprova a BASE atual. Execute novamente o original, sem retificar, e anexe o relatório desta execução no painel de insumos.')
-   revision_evidence=st.text_input('Fonte/data da simulação ORIGINAL com os MDBs da segunda inspeção',key='rev2_evidence_'+token+str(actual_hashes.get('relatorio_original')))
+   st.warning('MIN_INTVL da manutenção rotineira (padrão 2) mudou de 0 para 1. O relatório anterior não comprova a BASE atual. Execute novamente o original, sem retificar, e anexe o relatório desta execução na aba 04.')
+   revision_evidence='Metadados extraídos automaticamente: '+str(info.get('relatorio_original',{}))
    rev_ok=st.checkbox('Confirmei no HDM-4 a rede vinculada, o cenário Base Sensitivity e os padrões de manutenção atuais. O relatório anexado foi gerado com estes originais antes da retificação.',key='rev2_report_ok_'+token+''.join(actual_hashes.get(k,'') for k in ('projeto','rede','padroes','relatorio_original')))
    baseline_errors=baseline_gate(revision,actual_hashes.get('relatorio_original'),rev_ok,revision_evidence)
    for reason in baseline_errors:st.warning(reason)
@@ -209,11 +209,11 @@ def show_onboarding(st,contract,code,ctx,tabs):
     for reason in mdb_errors+([] if budget_zip else ['Orçamento: confirme ou carregue a aba 06 na aba 07.'])+schedule_errors:st.warning(reason)
    if enabled and not mdb_errors and budget_zip and schedule_rows:
     st.warning('S1: início efetivo 2024; S2: 2023. S2′ possui duas intervenções: restauração e terceira faixa. O relatório de capital agregado por seção não comprova o início efetivo individual da terceira faixa. Verifique no HDM-4. A alocação preserva a proporção original dos dois padrões sobre a S2′, sem duplicar o orçamento.')
-    lane=st.selectbox('Início efetivo confirmado — terceira faixa',[None,2025,2026],key='b2lane_'+token);maint=st.selectbox('Manutenção Projeto cadastrada em 2026',[None,'preservar','postergar'],format_func=lambda v:{None:'Não definida','preservar':'Preservar 2026 (intervenção independente)','postergar':'Transferir manutenção pós-obra para 2027'}[v],key='b2maint_'+token);evidence=st.text_input('Fonte da confirmação dos inícios e manutenção',key='b2evidence_'+token)
-    if lane and maint and evidence.strip():
+    lane=st.selectbox('Início efetivo confirmado — terceira faixa',[None,2025,2026],key='b2lane_'+token);maint=st.selectbox('Manutenção Projeto cadastrada em 2026',[None,'preservar','postergar'],format_func=lambda v:{None:'Não definida','preservar':'Preservar 2026 (intervenção independente)','postergar':'Transferir manutenção pós-obra para 2027'}[v],key='b2maint_'+token);evidence='Premissas selecionadas na interface; sem justificativa textual; relatório e hashes registrados na auditoria.'
+    if lane and maint:
      try:
       improvement_ops,plan_rows=improvement_plan(dbs,summary,{'0':2024,'1':2023,'2':2023,'3':lane},maint);st.dataframe(plan_rows,hide_index=True);st.caption('Confirme que os padrões em S2′ podem ter execução sobreposta e que o custo unitário é por km. FIN_COST original não é zero: atualiza-se o custo financeiro e econômico.')
-      if st.checkbox('Conferi cronogramas, escopo, custos por km, partilha S2′ e manutenção; autorizo plano preliminar.',key='b2impok_'+token+str(lane)+maint+sha(json.dumps(summary,sort_keys=True).encode())+sha(evidence.encode())):
+      if st.checkbox('Conferi cronogramas, escopo, custos por km, partilha S2′ e manutenção; autorizo plano preliminar.',key='b2impok_'+token+actual_hashes.get('relatorio_original','')+str(lane)+maint+sha(json.dumps(summary,sort_keys=True).encode())+sha(evidence.encode())):
        out=BytesIO()
        with ZipFile(out,'w',ZIP_DEFLATED) as zz:zz.writestr('cronogramas_individuais.csv',csv_data(plan_rows));zz.writestr('operacoes_improvements.json',json.dumps(improvement_ops,ensure_ascii=False,indent=2));zz.writestr('auditoria_improvements.json',json.dumps({'status':'PLANO_PRELIMINAR','fonte':evidence,'manutencao':maint,'sha_originais':actual_hashes,'hashes_referencia':HASHES,'custos':summary},ensure_ascii=False,indent=2))
        st.download_button('Baixar plano dos Improvements',out.getvalue(),file_name=f'aba8_{code}_improvements_PRELIMINAR.zip',key='b2impzip_'+token)
@@ -229,7 +229,7 @@ def show_onboarding(st,contract,code,ctx,tabs):
    ops=traffic_ops+improvement_ops;st.dataframe([{**o,'key':str(o['key'])} for o in ops],hide_index=True);st.warning('Teste preliminar em workspace isolado. WorkStds.mdb contém manutenção e padrões de outros projetos; serão preservados, mas não importe todo o arquivo em workspace compartilhado. Verifique o separador decimal ponto no intl.cpl.')
    opkey=sha(json.dumps({'ops':ops,'hashes':actual_hashes,'custos':summary,'fonte':evidence,'referencia_revisada':info.get('referencia_revisada'),'manutencao':maint,'trafego':source},sort_keys=True).encode());auth=st.checkbox('Confirmo a hipótese de tráfego, cronograma e custos e autorizo somente cópias para teste isolado.',key='b2write_'+token+opkey)
    if auth:
-    st.download_button('Baixar plano de gravação (JSON)',json.dumps({'status':'PRELIMINAR','sha_originais':actual_hashes,'operacoes':ops,'fonte_cronograma':evidence,'referencia_revisada':info.get('referencia_revisada'),'fonte_trafego':source,'manutencao':maint},ensure_ascii=False,indent=2),file_name=f'aba9_{code}_v167_plano_mdb_PRELIMINAR.json',key='b2plan_'+token)
+    st.download_button('Baixar plano de gravação (JSON)',json.dumps({'status':'PRELIMINAR','sha_originais':actual_hashes,'operacoes':ops,'fonte_cronograma':evidence,'referencia_revisada':info.get('referencia_revisada'),'fonte_trafego':source,'manutencao':maint},ensure_ascii=False,indent=2),file_name=f'aba9_{code}_v168_plano_mdb_PRELIMINAR.json',key='b2plan_'+token)
     if st.button('Gerar e verificar MDBs retificados',key='b2go_'+token+opkey):
      st.session_state.pop('_b2_output',None)
      try:
@@ -239,7 +239,7 @@ def show_onboarding(st,contract,code,ctx,tabs):
       # Refuse unknown dependent records before changing period keys.
       for n,t in all_dbs['projeto']['tables'].items():
        if n not in ('Prj_divPeriods','Prj_sectPeriodsDiv','Prj_sectPeriodsDivVals') and 'DIVPD_ID' in t['columns'] and t['rows']:raise ValueError('Dependência adicional de período: '+n)
-      result={};audit={'versao':'1.6.7','status':'PRELIMINAR_TESTE_ISOLADO','sha_originais':actual_hashes,'hashes_referencia':REV2_HASHES if revision=='referencia_2' else HASHES,'revisao_mdb':revision,'referencia_revisada':info.get('referencia_revisada'),'fonte_trafego':source,'fonte_cronograma':evidence,'manutencao':maint,'custos':summary,'operacoes':ops}
+      result={};audit={'versao':'1.6.8','status':'PRELIMINAR_TESTE_ISOLADO','sha_originais':actual_hashes,'hashes_referencia':REV2_HASHES if revision=='referencia_2' else HASHES,'revisao_mdb':revision,'referencia_revisada':info.get('referencia_revisada'),'fonte_trafego':source,'fonte_cronograma':evidence,'manutencao':maint,'custos':summary,'operacoes':ops}
       for k in ('projeto','padroes'):
        subset=[o for o in ops if o['role']==k];apply_expected(all_dbs[k],subset);result[k]=write_copy(blobs[k],subset);verify_database(all_dbs[k],read_all(result[k]),subset)
       result['rede']=blobs['rede'];audit['sha_retificados']={k:sha(v) for k,v in result.items()};audit['verificacao']='Releitura integral das tabelas; rede preservada byte a byte.'
@@ -250,9 +250,9 @@ def show_onboarding(st,contract,code,ctx,tabs):
       st.session_state['_b2_output']=(opkey,out.getvalue())
      except Exception as e:st.error('Gravação bloqueada: '+str(e))
     saved=st.session_state.get('_b2_output')
-    if saved and saved[0]==opkey:st.success('Cópias gravadas e relidas. Simulação HDM-4 ainda não validada.');st.download_button('Baixar MDBs retificados',saved[1],file_name=f'aba9_{code}_v167_MDB_retificados_PRELIMINAR.zip',key='b2dl_'+token)
+    if saved and saved[0]==opkey:st.success('Cópias gravadas e relidas. Simulação HDM-4 ainda não validada.');st.download_button('Baixar MDBs retificados',saved[1],file_name=f'aba9_{code}_v168_MDB_retificados_PRELIMINAR.zip',key='b2dl_'+token)
  with t10:
   show_results(st,'onboard10_'+code)
  with t11:
-  from logical import show_logical
+  from logical168 import show_logical
   show_logical(st,"onboard11",contract,code,ql.getvalue() if ql else None)

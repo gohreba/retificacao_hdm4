@@ -68,18 +68,27 @@ def show_workspace(st,contract,code,project_name):
     with ZipFile(BytesIO(data)) as zz:blobs[internal]=zz.read(chosen)
     names[internal]=chosen;selection[role]=chosen;manual=manual or len(matches)!=1 or chosen!=matches[0]
    elif role!='standards':st.warning(title+': selecione um arquivo ou anexe separadamente.')
-  report=st.file_uploader('Relatório ORIGINAL — Road Agency and User Cost Streams (Undiscounted) (.xls)',type='xls',key='common_report_'+token)
-  st.caption('Relatório original: permite conferir início efetivo dos investimentos na aba 04. Obrigatório para o perfil Chapecó–Arvoredo.')
-  if report:names['relatorio_original']=report.name;blobs['relatorio_original']=report.getvalue()
+  report=None
   if pdf:names['medicao']=pdf.name;blobs['medicao']=pdf.getvalue()
   if ql:names['quadro_logico']=ql.name;blobs['quadro_logico']=ql.getvalue()
   binding=''.join(sha(blobs[k]) for k in sorted(blobs) if k!='quadro_logico')
   confirmed=st.checkbox('Confirmo que os arquivos selecionados correspondem ao projeto e à variante original indicada.',key='common_confirm_'+token+'_'+binding)
   if not confirmed:st.info('Confirme a correspondência dos insumos antes de preparar a retificação.')
  with st.expander('Situação dos insumos',expanded=False):
-  required=('projeto','rede','padroes','planilha','medicao','relatorio_original')
+  required=('projeto','rede','padroes','planilha','medicao')
   st.dataframe([{'insumo':r,'situacao':'Recebido (a validar)' if r in blobs else 'Não anexado'} for r in required],hide_index=True,use_container_width=True)
   st.caption('Recebimento não equivale a validação do conteúdo.')
  # Include hashes of actual selected contents so confirmations cannot be reused with different inputs.
  context_token=token+'_'+sha(''.join(sha(blobs[k]) for k in sorted(blobs) if k!='quadro_logico').encode())
  return dict(data=data,inv=inv,selection=selection,uploads=uploads,names=names,blobs=blobs,pdf=pdf,ql=ql,report=report,confirmed=confirmed,end=end,token=context_token)
+
+
+def attach_schedule_report(st,ctx,tab,code):
+ """Optional at intake; only schedule-dependent profiles block later stages."""
+ with tab:
+  report=st.file_uploader('Relatório original de custos anuais (.xls) — conferência do cronograma',type='xls',key='schedule_report_'+code)
+  st.caption('Opcional para o BNDES 1. Nos perfis BNDES 2/3 que dependem do início efetivo, necessário antes da geração de MDBs. Não é requisito para diagnóstico ou orçamento.')
+ if report:
+  ctx['report']=report;ctx['names']['relatorio_original']=report.name;ctx['blobs']['relatorio_original']=report.getvalue()
+  # Do not reset budget/traffic confirmations on report replacement. Schedule approval uses report hash separately.
+ return ctx
