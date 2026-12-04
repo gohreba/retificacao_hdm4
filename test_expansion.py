@@ -8,7 +8,8 @@ from mdb_writer import apply_expected,verify_database
 ROOT=Path(__file__).resolve().parent.parent
 
 def inputs(code):
- d=ROOT/f'aba5_{code}_diagnostico.zip';a=ROOT/f'aba8_{code}_inspecao_mdb.zip'
+ fixture='B3_SC-350' if code=='B3_SC-305' else code
+ d=ROOT/f'aba5_{fixture}_diagnostico.zip';a=ROOT/f'aba8_{fixture}_inspecao_mdb.zip'
  if not d.exists() or not a.exists():raise unittest.SkipTest('Insumos contratuais não distribuídos.')
  with zipfile.ZipFile(d) as z:info=json.loads(z.read('diagnostico.json'));w=json.loads(z.read('planilha_valores_cache.json'))
  dbs={}
@@ -31,7 +32,7 @@ class ExpansionTests(unittest.TestCase):
  def test_budget_capinzal(self):
   c='B2_SC-150_SC-390';i,w,_=inputs(c);p=budget_profile(c,w,i['medicao'],'x');_,s=prepare_budget(p,i['medicao'],c);self.assertAlmostEqual(s['global_economico'],73276051.83221184,places=5)
  def test_budget_sao_lourenco(self):
-  c='B3_SC-350';i,w,_=inputs(c);p=budget_profile(c,w,i['medicao'],'x');_,s=prepare_budget(p,i['medicao'],c);self.assertAlmostEqual(s['global_economico'],128530374.04385468,places=5)
+  c='B3_SC-305';i,w,_=inputs(c);p=budget_profile(c,w,i['medicao'],'x');_,s=prepare_budget(p,i['medicao'],c);self.assertAlmostEqual(s['global_economico'],128530374.04385468,places=5)
  def test_reject_consulting(self):
   for c in ('B2_SC-465','B2_SC-156'):
    i,w,_=inputs(c)
@@ -52,7 +53,7 @@ class ExpansionTests(unittest.TestCase):
    self.assertEqual([r for r in rows(old,t) if r['ALTTIVE_ID']=='0'],[r for r in rows(new,t) if r['ALTTIVE_ID']=='0']);self.assertEqual([r for r in rows(old,t) if r['ALTTIVE_ID']=='1' and r['DIVPD_ID']=='1'],[{**r,'DIVPD_ID':'1'} for r in rows(new,t) if r['ALTTIVE_ID']=='1' and r['DIVPD_ID']=='2'])
   self.assertTrue(all(r['vmd_base']==r['vmd_projeto'] for r in series if r['ano']==2026))
  def test_no_active_traffic(self):
-  for c in ('B3_SC-120','B3_SC-350'):
+  for c in ('B3_SC-120','B3_SC-305'):
    _,_,db=inputs(c);self.assertEqual(traffic_plan(c,db)[0],[])
  def test_project_only_traffic(self):
   for c in ('B2_SC-465','B3_SC-492'):
@@ -70,5 +71,5 @@ class ExpansionTests(unittest.TestCase):
   with self.assertRaisesRegex(ValueError,'conteúdo diferente'):checked_dbs(c,db)
  def test_study_alias(self):
   from logical import check_study
-  check_study({'study':PROFILES['B3_SC-350']['study']},'B3_SC-350')
-  with self.assertRaises(ValueError):check_study({'study':'SC-350 Abelardo Luz'},'B3_SC-350')
+  check_study({'study':PROFILES['B3_SC-305']['study']},'B3_SC-305')
+  with self.assertRaises(ValueError):check_study({'study':'SC-350 Abelardo Luz'},'B3_SC-305')

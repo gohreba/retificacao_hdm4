@@ -481,79 +481,6 @@
       }
     ]
   },
-  "B3_SC-350": {
-    "name": "SC-305 | São Lourenço do Oeste – Campo Erê",
-    "contract": "CT-00300/2022",
-    "names": {
-      "projeto": "Restauração SC-350, S. L. Oeste - Campo Erê.mdb",
-      "rede": "SC-350, S. L. Oeste - Campo Erê.mdb",
-      "planilha": "Dados de projeto HDM - SC-305, São Lourenço - Campo Erê.xlsx",
-      "padroes": "WorkStds.mdb"
-    },
-    "fingerprints": {
-      "projeto": "9b94a3e9b9b4f000db40a8153587d16d1a4081ae1ab4a30bb2145c1df0c8486f",
-      "rede": "39291500aebde8b774c36da06ea22f8167d134ce1dc5c20be9f2bba76c9c50f5",
-      "padroes": "c0c6f78a6deff206500439df4c41bfc66881183aa6b8c3f51092cc42523ad8f8"
-    },
-    "hashes": {
-      "projeto": "d7a9e62fa24a55da47c16285749ae56511521be9548480471b256b9242dd3d95",
-      "rede": "190b20433bf296f8ff14c337db3f741fab18111f8a7a0b17adb0df7b08f99c1c",
-      "planilha": "a111cd0118a25d6b00fcb72a0c5766ad41da00b89c3c18976130a4834ea0ade3",
-      "padroes": "f49a3f7fc8c4a8679cc49c315dd5ed037e91df6cfc931385ac637a2bc7a357e4",
-      "relatorio_original": "4bfccd57f5c73820c64ef2312bd947d198443afe0bde5ff155f283b7005f6710",
-      "medicao": "7c0c44853f54def0a949ad430cd6bf037f5cdaef6a56c6fb168ac6c693571260",
-      "quadro_logico": "a28c83616cff7905055c8d97139b5f876a04f043b20241b368418369b5802111"
-    },
-    "study": "Restauração SC-350, S. L. Oeste - Campo Erê",
-    "years": [
-      2024,
-      2045
-    ],
-    "lengths": {
-      "S1": 4.38,
-      "S1'": 0.86,
-      "S1''": 1.1,
-      "S1'''": 9.66,
-      "S2": 1.8,
-      "S2'": 1.46,
-      "S2''": 8.74
-    },
-    "targets": [
-      "S1",
-      "S1'",
-      "S1''",
-      "S1'''",
-      "S2",
-      "S2'",
-      "S2''"
-    ],
-    "budget_length": 28.0,
-    "rows": {
-      "6": "Terraplanagem",
-      "7": "Pavimentação",
-      "8": "Drenagem",
-      "9": "Sinalização",
-      "10": "Obras Complementares",
-      "11": "Infraestrutura",
-      "12": "Mobilização e Desmobilização",
-      "13": "Administração local "
-    },
-    "total": 14,
-    "sup": 21,
-    "summary": [
-      25,
-      27,
-      29,
-      32,
-      34,
-      36
-    ],
-    "contract_cell": "C2",
-    "header_cell": "B1",
-    "measurement_received": "CT-00300/2022",
-    "report_error": "Nome/variante do estudo não corresponde ao projeto selecionado: Restauração SC-350, S. L. Oeste - Campo Erê",
-    "schedule": []
-  },
   "B3_SC-492": {
     "name": "SC-492 | Romelândia – São Miguel da Boa Vista",
     "contract": "CT-00035/2022",
@@ -727,5 +654,84 @@
         "duracao_proposta_ate_2026": null
       }
     ]
+  },
+  "B3_SC-305": {
+    "name": "SC-305 | São Lourenço do Oeste – Campo Erê",
+    "contract": "CT-00300/2022",
+    "names": {
+      "projeto": "Restauração SC-305, S. L. Oeste - Campo Erê.mdb",
+      "rede": "SC-305, S. L. Oeste - Campo Erê.mdb",
+      "planilha": "Dados de projeto HDM - SC-305, São Lourenço - Campo Erê.xlsx",
+      "padroes": "WorkStds.mdb"
+    },
+    "fingerprints": {
+      "projeto": "9b94a3e9b9b4f000db40a8153587d16d1a4081ae1ab4a30bb2145c1df0c8486f",
+      "rede": "39291500aebde8b774c36da06ea22f8167d134ce1dc5c20be9f2bba76c9c50f5",
+      "padroes": "c0c6f78a6deff206500439df4c41bfc66881183aa6b8c3f51092cc42523ad8f8"
+    },
+    "hashes": {
+      "projeto": "d7a9e62fa24a55da47c16285749ae56511521be9548480471b256b9242dd3d95",
+      "rede": "190b20433bf296f8ff14c337db3f741fab18111f8a7a0b17adb0df7b08f99c1c",
+      "planilha": "a111cd0118a25d6b00fcb72a0c5766ad41da00b89c3c18976130a4834ea0ade3",
+      "padroes": "f49a3f7fc8c4a8679cc49c315dd5ed037e91df6cfc931385ac637a2bc7a357e4",
+      "relatorio_original": "4bfccd57f5c73820c64ef2312bd947d198443afe0bde5ff155f283b7005f6710",
+      "medicao": "7c0c44853f54def0a949ad430cd6bf037f5cdaef6a56c6fb168ac6c693571260",
+      "quadro_logico": "a28c83616cff7905055c8d97139b5f876a04f043b20241b368418369b5802111"
+    },
+    "study": "Restauração SC-305, S. L. Oeste - Campo Erê",
+    "years": [
+      2024,
+      2045
+    ],
+    "lengths": {
+      "S1": 4.38,
+      "S1'": 0.86,
+      "S1''": 1.1,
+      "S1'''": 9.66,
+      "S2": 1.8,
+      "S2'": 1.46,
+      "S2''": 8.74
+    },
+    "targets": [
+      "S1",
+      "S1'",
+      "S1''",
+      "S1'''",
+      "S2",
+      "S2'",
+      "S2''"
+    ],
+    "budget_length": 28.0,
+    "rows": {
+      "6": "Terraplanagem",
+      "7": "Pavimentação",
+      "8": "Drenagem",
+      "9": "Sinalização",
+      "10": "Obras Complementares",
+      "11": "Infraestrutura",
+      "12": "Mobilização e Desmobilização",
+      "13": "Administração local "
+    },
+    "total": 14,
+    "sup": 21,
+    "summary": [
+      25,
+      27,
+      29,
+      32,
+      34,
+      36
+    ],
+    "contract_cell": "C2",
+    "header_cell": "B1",
+    "measurement_received": "CT-00300/2022",
+    "schedule": [],
+    "legacy_names": {
+      "projeto": "Restauração SC-350, S. L. Oeste - Campo Erê.mdb",
+      "rede": "SC-350, S. L. Oeste - Campo Erê.mdb",
+      "planilha": "Dados de projeto HDM - SC-305, São Lourenço - Campo Erê.xlsx",
+      "padroes": "WorkStds.mdb"
+    },
+    "legacy_study": "Restauração SC-350, S. L. Oeste - Campo Erê"
   }
 }

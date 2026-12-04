@@ -27,7 +27,10 @@ def candidates_for(data,code,inv):
   from expansion import PROFILES
   if code in PROFILES:
    for role,internal in [('project','projeto'),('network','rede'),('workbook','planilha')]:
-    ext='xlsx' if role=='workbook' else 'mdb';c[role]=[n for n in inv[ext] if norm(label(n).rsplit('/',1)[-1])==norm(PROFILES[code]['names'][internal])]
+    ext='xlsx' if role=='workbook' else 'mdb';profile=PROFILES[code]
+    c[role]=[n for n in inv[ext] if norm(label(n).rsplit('/',1)[-1])==norm(profile['names'][internal])]
+    if not c[role] and internal in profile.get('legacy_names',{}):
+     c[role]=[n for n in inv[ext] if norm(label(n).rsplit('/',1)[-1])==norm(profile['legacy_names'][internal])]
   else:c['standards']=[]
  return c
 

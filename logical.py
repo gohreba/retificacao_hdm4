@@ -18,7 +18,7 @@ PROFILES={
  'B2_SC-150_SC-390':('144_sc-150_capinzal-piratuba',('capinzal','piratuba'),2023),
  'B2_SC-465':('463_sc-465_macieira-arroio30',('macieira','arroio'),2023),
  'B2_SC-156':('365_sc-156_div.sc-pr-s.domingos',('domingos',),2023),
- 'B3_SC-350':('s. l. oeste - campo ere',('campo ere','lourenco'),2024),
+ 'B3_SC-305':('s. l. oeste - campo ere',('campo ere','lourenco'),2024),
  'B3_SC-492':('s. m. boa vista - romelandia',('romelandia','boa vista'),2024),
  'B3_SC-120':('lebon regis - curitibanos',('lebon regis','curitibanos'),2024),
 }
@@ -45,10 +45,10 @@ def safe_zip(raw):
  return z
 
 def check_study(c,code):
- name=norm(c['study']);known_alias=code=='B3_SC-350' and name==norm('Restauração SC-350, S. L. Oeste - Campo Erê');require(known_alias or all(t in name for t in PROFILES[code][1]),'Nome/variante do estudo não corresponde ao projeto selecionado: '+c['study'])
+ name=norm(c['study']);known_alias=code=='B3_SC-305' and name in {norm('Restauração SC-350, S. L. Oeste - Campo Erê'),norm('Restauração SC-305, S. L. Oeste - Campo Erê')};require(known_alias or all(t in name for t in PROFILES[code][1]),'Nome/variante do estudo não corresponde ao projeto selecionado: '+c['study'])
  # SC-283 must not conflate the two projects. All others also verify road identifier when available.
  road=code.split('_')[1] if code.startswith(('B2_','B3_')) else code
- require(norm(road) in name or (code=='B2_SC-150_SC-390' and 'sc-390' in name),'Rodovia do estudo não corresponde ao cadastro.')
+ require(known_alias or norm(road) in name or (code=='B2_SC-150_SC-390' and 'sc-390' in name),'Rodovia do estudo não corresponde ao cadastro.')
 
 def sheet_xml(z,sheet):
  wb=xml(z.read('xl/workbook.xml'));rel=xml(z.read('xl/_rels/workbook.xml.rels'))

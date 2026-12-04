@@ -119,3 +119,10 @@ As versões anteriores já haviam sido testadas com as tabelas CSV e valores cac
 - Corrige a identificação visível de São Lourenço do Oeste–Campo Erê para SC-305. Mantém a chave histórica B3_SC-350, os nomes internos do MDB, os hashes e os vínculos originais para compatibilidade.
 - Aba 03 dos perfis de expansão: mostra cadastro de SECTIONS e volumes classificados de TRAFFIC separadamente, inclusive quando não há períodos de desvio. Não presume equivalência de IDs de tabelas diferentes.
 - Apresenta os valores da planilha original e alerta sobre cenários com/sem obra não cadastrados no Project MDB de SC-305. Nenhuma modificação nos cálculos ou nas operações de escrita de tráfego.
+
+## v1.7.4 — SC-305: identificação integral e validação do par projeto/rede
+- A chave canônica passa a ser `B3_SC-305`, incluindo os nomes dos pacotes exportados e o perfil de Quadros Lógicos. A nomenclatura histórica SC-350 permanece exclusivamente para compatibilidade com os MDBs/relatórios de referência antigos.
+- A seleção automática usa o nome completo de São Lourenço–Campo Erê, preferindo os arquivos SC-305. Não seleciona a rede de Abelardo Luz–Passos Maia apenas por possuir o mesmo número de rodovia.
+- A inspeção recebida na v1.7.3 contém o Project SC-305 com vínculo `SC-305, S. L. Oeste - Campo Erê`, mas ROADNET `SC-305, Abelardo Luz - Passos Maia` (10 seções; o perfil exige 7). Esse conjunto é bloqueado com mensagem explícita.
+- Aceita os dois esquemas de nomes coerentes quando todas as demais tabelas e campos inspecionados coincidem com a referência. A normalização ocorre apenas em cópia em memória para comparação; não renomeia nem grava MDBs. Outros desvios exigem inspeção. O relatório original deve ter o nome do projeto ativo na aba 04; reexportar a simulação original se houve renomeação.
+- A rede SC-305 correta ainda não foi recebida na nova inspeção; a equivalência do novo nome foi testada com uma cópia sintética da rede de referência, não com a nova rede binária. Não libera automaticamente redes distintas. Orçamento, tráfego, melhorias e indicadores mantêm a metodologia anterior.

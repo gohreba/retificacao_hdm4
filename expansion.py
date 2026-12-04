@@ -1,16 +1,16 @@
-"""Perfis de expansão v1.7.3, baseados nos seis pares de inspeção recebidos.
+"""Perfis de expansão v1.7.4, baseados nos seis pares de inspeção recebidos.
 Planejamento condicionado; nenhuma inferência de custo de obra a partir de consultoria.
 """
 from pathlib import Path
 from decimal import Decimal as D, ROUND_HALF_UP
-import json,re,math
+import json,re,math,copy
 from core import norm,sha,canonical
 from arvoredo import db_fingerprint
 from improvements import rows,inspect_links,require,scale_hint,schedule_values,SLOTS
 from mdb_writer import PKEY,DKEY,VKEY,bykey,balanced_comp
 PROFILES=json.loads(Path(__file__).with_name('expansion_profiles.json').read_text())
 CLASSES={'0':'VC2','1':'VC1','2':'ON','3':'VL'}
-ALIASES={'B3_SC-120':{'instalacoes e trabalhos':'instalacoes e trabalhos preliminares'},'B3_SC-350':{'instalacoes e trabalhos':'infraestrutura'},'B2_SC-465':{'instalacoes e trabalhos':'instalacoes e trabalhos preliminares'},'B3_SC-492':{'obras de contencao':'contencao','instalacoes e trabalhos':'trabalhos preliminares','administracao local':'administracao'}}
+ALIASES={'B3_SC-120':{'instalacoes e trabalhos':'instalacoes e trabalhos preliminares'},'B3_SC-305':{'instalacoes e trabalhos':'infraestrutura'},'B2_SC-465':{'instalacoes e trabalhos':'instalacoes e trabalhos preliminares'},'B3_SC-492':{'obras de contencao':'contencao','instalacoes e trabalhos':'trabalhos preliminares','administracao local':'administracao'}}
 # Correct an observed spelling error only in the specific profile.
 ALIASES['B3_SC-492']['servicos diversos']=canonical('Serviçõs diversos')
 def need(ok,msg):
@@ -39,16 +39,35 @@ def budget_profile(code,w,m,wbhash):
  need(abs(float(b['C'+str(summ[2])])/float(b['D'+str(summ[2])])-length)<.0001,'Denominador original diferente da inspeção.')
  return dict(project=p['name'],length=length,hashes={'workbook':wbhash},budget=gr,supervision_original=b['C'+str(sup)],supervision_factor=b['E'+str(sup)],supervision_cell='C'+str(sup),budget_layout={'total':total,'sup':sup,'summary':summ},group_aliases=ALIASES.get(code,{}))
 
+def sc305_identity(dbs,p):
+ # Only the two exact, coherent naming schemes are permitted. Compare every other
+ # inspected attribute against the original reference; never approve by road number alone.
+ pr=rows(dbs.get('projeto',{}),'Project');net=rows(dbs.get('rede',{}),'ROADNET')
+ need(len(pr)==len(net)==1,'SC-305: Project ou ROADNET ausente/ambíguo.')
+ current=pr[0];network=net[0]['NAME']
+ need(norm(current['NETWORK'])==norm(network),f"Rede incompatível: Project.NETWORK exige {current['NETWORK']}; ROADNET.NAME recebido: {network}. Selecione São Lourenço–Campo Erê, não Abelardo Luz–Passos Maia.")
+ legacy_network='BNDES 2024 - SC-350, S. L. Oeste - Campo Erê'
+ new_network='SC-305, S. L. Oeste - Campo Erê'
+ pair=(current['NAME'],network)
+ if pair==(p['legacy_study'],legacy_network):return dbs
+ need(pair==(p['study'],new_network),'SC-305: combinação de nomes não reconhecida; exporte nova inspeção.')
+ # This is a comparison copy only: no writes or changes to source MDBs.
+ normalized=copy.deepcopy(dbs)
+ rows(normalized['projeto'],'Project')[0].update(NAME=p['legacy_study'],NETWORK=legacy_network)
+ rows(normalized['rede'],'ROADNET')[0]['NAME']=legacy_network
+ return normalized
+
 def checked_dbs(code,dbs):
  p=PROFILES[code]
+ compared=sc305_identity(dbs,p) if code=='B3_SC-305' else dbs
  for role,expected in p['fingerprints'].items():
-  need(role in dbs and db_fingerprint(dbs[role])==expected,'MDB '+role+': conteúdo diferente da referência deste projeto. Exporte nova inspeção (aba 08).')
- pr,links,std=inspect_links(dbs['projeto'],dbs['padroes'],dbs['rede']);need(len(pr)==1 and norm(pr[0]['NAME'])==norm(p['study']),'Projeto incorreto.')
+  need(role in compared and db_fingerprint(compared[role])==expected,'MDB '+role+': conteúdo diferente da referência deste projeto. Exporte nova inspeção (aba 08).')
+ pr,links,std=inspect_links(dbs['projeto'],dbs['padroes'],dbs['rede']);need(len(pr)==1 and norm(pr[0]['NAME']) in {norm(p['study']),norm(p.get('legacy_study',p['study']))},'Projeto incorreto.')
  need({l['secao'] for l in links}==set(p['targets']) and all(l['alternativa']=='PROJETO' and len(l['padroes'])==1 for l in links),'Vínculos não reconhecidos.')
  return pr,links,std
 
 def check_schedule(code,report,schedule):
- p=PROFILES[code];need(norm(report['study'])==norm(p['study']),'Nome do relatório não corresponde ao MDB inspecionado.')
+ p=PROFILES[code];need(norm(report['study']) in {norm(p['study']),norm(p.get('legacy_study',p['study']))},'Nome do relatório não corresponde ao MDB inspecionado.')
  need(report['years']==list(range(p['years'][0],p['years'][1]+1)),'Horizonte diferente do original.')
  need(set(report['lengths'])==set(p['lengths']) and all(abs(report['lengths'][k]-p['lengths'][k])<.011 for k in p['lengths']),'Seções/extensões divergentes; confira relatório e variante.')
  for r in schedule:
