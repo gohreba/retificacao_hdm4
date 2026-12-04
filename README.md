@@ -82,3 +82,13 @@ As versões anteriores já haviam sido testadas com as tabelas CSV e valores cac
 - IRI: média ponderada pela extensão em m/km do ano de referência escolhido. CO2: soma de massa anual por seção para período expressamente selecionado; kg convertidos em t. CO2 e CO2 equivalente são tratados como grandezas distintas; não converter sem fatores aprovados. A escolha de agregação e período exige aprovação. Preserva fórmulas protegidas e referências históricas. As fontes complementares, hashes, colunas e unidades são registrados na auditoria. O CSV manual continua disponível; não duplicar o mesmo indicador por dois métodos.
 - Dashboard da aba 11: cobertura de células e gráficos por indicador/unidade, com proposta e valor original numérico quando disponível. Os valores originais não são revalidados e podem ter datas diferentes. Não confundir cobertura de células com aprovação do quadro.
 
+
+## v1.6.9 — IRI automático por seção (aba 11)
+
+- Use **Deterioration / Works Effects → Pavement Condition (Bituminous Pavements)**, não os relatórios gráficos. Carregue um ou vários XLS/XLSX de uma só vez; a extensão e a descrição da seção são conciliadas com a aba 10, e a alternativa PROJETO é selecionada automaticamente.
+- O leitor reconhece Year, Roughness, IRI e (m/km), associa as linhas Before works / After works ao ano e usa After works (End of Year Condition) de 2027. A convenção de fim de ano deve ser mantida em todos os projetos e confirmada com a fiscalização se necessária.
+- Verifica estudo, data, cenário, extensão e cobertura anual da alternativa PROJETO. Se uma página avulsa não contém Study Name / Run Date, solicita confirmação técnica apenas quando a seção não está também presente em arquivo com cabeçalho completo. Duplicidades concordantes na série de IRI são contabilizadas uma única vez; duplicidades divergentes bloqueiam o indicador.
+- Auditoria registra arquivo, SHA-256, coluna, linhas, fase, extensão e valor de cada seção. Não há novos campos de fonte ou justificativa. Mantém a entrada manual como alternativa.
+- O bloco 2027 de modelos já atualizados pela v1.6.8 é reutilizado, sem criar um segundo bloco.
+- Teste real de Pomerode: arquivo S1 contém S1 e S2; arquivo S2 repete S2 sem cabeçalho. IRI PROJETO 2027 após intervenções: S1=2,16 e S2=2,17 m/km; ponderação 7,7 e 3,3 km = 2,163 m/km. Metadados da aba 10 conferidos. Os registros de células dos arquivos reais foram extraídos do BIFF para testar o parser, pois xlrd/Streamlit não estavam instalados no ambiente de teste. A leitura direta via xlrd e a interface publicada continuam a testar.
+- 118 testes unitários aprovados, incluindo 10 novos testes do leitor IRI. Nenhuma alteração metodológica no orçamento, tráfego, gravação de MDB ou manutenção complementar.

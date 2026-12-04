@@ -8,7 +8,8 @@ from catalog import CATALOG
 from dashboard import load_package,base_checks
 from results import parse_xls,description_key
 from report_inputs import guided,aggregate
-VERSION='1.6.8'
+from iri_reports import show_iri
+VERSION='1.6.9'
 PAVING={'B2_SC-465','B2_SC-156','B3_SC-350','B3_SC-492'}
 VALIDATED={'SC-110':33.39,'SC-283':25.24}
 UNITS={'volume':'Veículos','los':'Classe','iri':'m/km','cost':'R$/veíc','speed':'km/h','time':'min','cargo':'%','maintenance':'R$/veículo'}
@@ -75,7 +76,7 @@ def export_sheet(raw,code,rows):
    s=''
    while n:n,r=divmod(n-1,26);s=chr(65+r)+s
    return s
-  data=xlsx_read(raw)[sheet];existing=[k for k,v in data.items() if v=='Indicadores retificados — 2027 (v1.6.8)'];require(len(existing)<=1,'Bloco 2027 duplicado.')
+  data=xlsx_read(raw)[sheet];existing=[k for k,v in data.items() if v in ('Indicadores retificados — 2027 (v1.6.8)','Indicadores retificados — 2027 (v1.6.9)')];require(len(existing)<=1,'Bloco 2027 duplicado.')
   # If a model explicitly has the 2027 column and matching units, fill those cells too, never replace formulas.
   header=next((i for i in range(1,5) if norm(data.get('C'+str(i),''))=='indicadores'),None)
   require(header is not None,'Cabeçalho de indicadores não reconhecido.')
@@ -95,7 +96,7 @@ def export_sheet(raw,code,rows):
    if isinstance(v,str):cell.set('t','inlineStr');E.SubElement(E.SubElement(cell,Q('is')),Q('t')).text=v
    else:cell.attrib.pop('t',None);E.SubElement(cell,Q('v')).text=str(finite(v))
   start=colnum(existing[0]) if existing else max(map(colnum,allcells))+2
-  cols=[colname(start+i) for i in range(5)];put(cols[0]+'1','Indicadores retificados — 2027 (v1.6.8)')
+  cols=[colname(start+i) for i in range(5)];put(cols[0]+'1','Indicadores retificados — 2027 (v1.6.9)')
   for col,v in zip(cols,['Indicador','Unidade','Valor 2027','Situação','Método']):put(col+'2',v)
   for i,r in enumerate(rows,3):
    for col,v in zip(cols,[r['descricao'],r['unidade'],r['valor'] if r['valor'] is not None else 'Pendente',r['status'],r['metodo']]):put(col+str(i),v)
@@ -167,9 +168,8 @@ def show_logical(st,scope='standalone11',contract=None,code=None,template=None):
    except (ValueError,KeyError) as e:st.warning(str(e))
   st.markdown('**IRI e nível de serviço**');iri=None;los=None;iri_meta=None
   try:
-   x=guided(st,c,'iri',token+'_iri')
-   if x:
-    vals,iri_meta=x;iri=aggregate(vals,{**c,'sections':{s:c['sections'][s] for s in ss}},'iri',iri_meta['unidade'],'PROJETO',[2027],'m/km')
+   x=show_iri(st,c,ss,token)
+   if x:iri,iri_meta=x
   except Exception as e:st.warning('IRI pendente: '+str(e))
   if iri is None and st.checkbox('Informar IRI de 2027 extraído do gráfico por seção',key=token+'_iri_manual'):
    vals={s:st.number_input('IRI '+s+' (m/km)',min_value=0.0,value=None,step=0.1,key=token+'_iri_'+s) for s in ss}
@@ -193,6 +193,8 @@ def show_logical(st,scope='standalone11',contract=None,code=None,template=None):
      tt,tm=x;maint,annual=maintenance_actual(report,tt,ss,a,b);mmeta={'custos_sha256':sha(f.getvalue()),'custos_arquivo':f.name,'trafego':tm,'data':report['date'],'periodo':[a,b]};st.dataframe(annual,hide_index=True);st.metric('Manutenção por passagem equivalente',f'R$ {maint:.5f}')
    except Exception as e:st.warning('Manutenção pendente: '+str(e))
   rr=make_rows(c,code,t,src,iri,los,maint,days,ss)
+  if iri_meta and iri_meta.get('tipo')=='IRI por seção — relatório tabular':
+   next(r for r in rr if r['indicador']=='iri').update(fonte=' | '.join(a['arquivo']+' | '+a['sha256'] for a in iri_meta['arquivos']))
   if iri_meta and iri_meta.get('tipo','').startswith('valores informados'):
    next(r for r in rr if r['indicador']=='iri').update(fonte='Valores informados pelo operador',status='INFORMADO_PRELIMINAR')
   if los is not None:next(r for r in rr if r['indicador']=='los')['status']='INFORMADO_PRELIMINAR'
@@ -216,6 +218,6 @@ def show_logical(st,scope='standalone11',contract=None,code=None,template=None):
     allzip=io.BytesIO()
     with zipfile.ZipFile(allzip,'w',zipfile.ZIP_DEFLATED) as z:
      z.writestr(name,st.session_state[sessionkey]);z.writestr('auditoria_projetos_sessao.json',json.dumps(st.session_state.get(sessionkey+'_audits',{}),ensure_ascii=False,indent=2))
-    st.download_button('Baixar consolidado do contrato + auditorias da sessão',allzip.getvalue(),file_name=f"aba11_{contract.replace(chr(32),chr(95))}_consolidado_v168.zip",key=token+'_allzip')
-   st.download_button('Baixar Excel atualizado (.xlsx)',result,file_name=name,key=token+'_dl');st.download_button('Baixar Excel + memória de cálculo (.zip)',out.getvalue(),file_name=f'aba11_{code}_v168_Quadro_Logico_PRELIMINAR.zip',key=token+'_zip')
+    st.download_button('Baixar consolidado do contrato + auditorias da sessão',allzip.getvalue(),file_name=f"aba11_{contract.replace(chr(32),chr(95))}_consolidado_v169.zip",key=token+'_allzip')
+   st.download_button('Baixar Excel atualizado (.xlsx)',result,file_name=name,key=token+'_dl');st.download_button('Baixar Excel + memória de cálculo (.zip)',out.getvalue(),file_name=f'aba11_{code}_v169_Quadro_Logico_PRELIMINAR.zip',key=token+'_zip')
  except Exception as e:st.error('Quadro Lógico: '+str(e))

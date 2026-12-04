@@ -12,7 +12,7 @@ class Logical168Tests(unittest.TestCase):
   raw,c,t=b1();before=xlsx_read(raw);a=export_sheet(raw,'SC-110',make_rows(c,'SC-110',t,'projeção'));_,c,t=b1('SC-283');b=export_sheet(a,'SC-283',make_rows(c,'SC-283',t,'projeção'));after=xlsx_read(b)
   for sheet,data in before.items():
    self.assertTrue(all(after[sheet].get(k)==v for k,v in data.items()))
-  for code in ('SC-110','SC-283'):self.assertIn('Indicadores retificados — 2027 (v1.6.8)',after[PROFILES[code][0]].values())
+  for code in ('SC-110','SC-283'):self.assertIn('Indicadores retificados — 2027 (v1.6.9)',after[PROFILES[code][0]].values())
   b2=export_sheet(b,'SC-283',make_rows(c,'SC-283',t,'projeção'));self.assertEqual(after,xlsx_read(b2))
  def test_maintenance_period_and_denominator(self):
   self.assertEqual(maintenance_period('SC-110'),(2027,2036));self.assertEqual(maintenance_period('B2_SC-465'),(2027,2046));ys=list(range(2027,2037));r={'years':ys,'lengths':{'S1':2,'S2':3},'records':[dict(secao=s,ano=y,alternativa='PROJETO',recurrent=36500,special=0,capital=1e8) for s,y in product(['S1','S2'],ys)]};t={(s,k,y):{'PROJETO':100 if s=='S1' else 200} for s,k,y in product(r['lengths'],CLASSES,ys)}
