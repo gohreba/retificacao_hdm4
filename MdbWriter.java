@@ -8,12 +8,21 @@ import java.math.*;
 // Only operates on a temporary copy; allowlist and exact unique key checks.
 class MdbWriter {
  static final Map<String,Set<String>> FIELDS=Map.of(
+ "Project",Set.of("END_YEAR"),
  "Improves",Set.of("DURATION","FIN_COST","ECON_COST","COSTST_0","COSTST_1","COSTST_2","COSTST_3","COSTST_4"),
  "Prj_divPeriods",Set.of("START_YEAR","DESC"),"Prj_sectPeriodsDiv",Set.of("NEW_AADT","GROWTHTYPE"),"Prj_sectPeriodsDivVals",Set.of("COMP","GROWTH"),"Prj_sectOptMaint",Set.of("EFF_YEAR"));
  static final Map<String,Set<String>> KEYS=Map.of(
+ "Project",Set.of("NAME"),
  "Improves",Set.of("IMPSTD_ID"),"Prj_divPeriods",Set.of("ANALYSISID","ALTTIVE_ID","DIVPD_ID"),
  "Prj_sectPeriodsDiv",Set.of("ANALYSISID","ALTTIVE_ID","SEC_ID","DIVPD_ID"),
  "Prj_sectPeriodsDivVals",Set.of("ANALYSISID","ALTTIVE_ID","SEC_ID","DIVPD_ID","VEH_ID"),"Prj_sectOptMaint",Set.of("ANALYSISID","ALTTIVE_ID","SEC_ID","MAINTIT_ID"));
+ // A horizon extension is a separate, single-operation plan, never an unrestricted Project edit.
+ static void authorizeProjectHorizon(String action,Map<String,String> key,String field,String old,String value,long operations){
+  if(!"UPDATE".equals(action)||!key.keySet().equals(Set.of("NAME"))||key.get("NAME").isBlank()||!"END_YEAR".equals(field)||operations!=1)
+   throw new IllegalArgumentException("Project: somente uma atualização de END_YEAR por NAME é autorizada");
+  int from=new BigDecimal(old).intValueExact(),to=new BigDecimal(value).intValueExact();
+  if(from<1900||from>=to||(to!=2036&&to!=2046))throw new IllegalArgumentException("Project: extensão de horizonte inválida");
+ }
  static String decode(String s){return new String(Base64.getDecoder().decode(s),StandardCharsets.UTF_8);}
  static boolean equal(Object a,String b){
   if(a==null)return b.isEmpty();
@@ -36,7 +45,9 @@ class MdbWriter {
  public static void main(String[] args)throws Exception{
   if(args.length!=2)throw new IllegalArgumentException("Uso: MDB TSV");
   try(Database db=DatabaseBuilder.open(new File(args[0]))){
-   for(String line:Files.readAllLines(Path.of(args[1]),StandardCharsets.US_ASCII)){
+   List<String> lines=Files.readAllLines(Path.of(args[1]),StandardCharsets.US_ASCII);
+   long operations=lines.stream().filter(line->!line.isBlank()).count();
+   for(String line:lines){
     if(line.isBlank())continue;
     String[] a=Arrays.stream(line.split("\t",-1)).map(MdbWriter::decode).toArray(String[]::new);
     String action=a[0],table=a[1];int k=Integer.parseInt(a[2]);Map<String,String> key=new LinkedHashMap<>();
@@ -44,6 +55,7 @@ class MdbWriter {
     for(int i=0;i<k;i++)key.put(a[3+2*i],a[4+2*i]);
     String field=a[3+2*k],old=a[4+2*k],value=a[5+2*k];
     if(!KEYS.containsKey(table)||!KEYS.get(table).equals(key.keySet()))throw new IllegalArgumentException("Tabela/chave não autorizada");
+    if(table.equals("Project"))authorizeProjectHorizon(action,key,field,old,value,operations);
     if(action.equals("INSERT")){
      if(table.equals("Improves")||table.equals("Prj_sectOptMaint")||!"1".equals(key.get("ALTTIVE_ID"))||!Set.of("1","2").contains(key.get("DIVPD_ID")))throw new IllegalArgumentException("Inserção não autorizada");
      Table t=db.getTable(table);if(t==null)throw new IllegalStateException("Tabela ausente");
@@ -61,6 +73,7 @@ class MdbWriter {
     if(action.equals("UPDATE")){if(!FIELDS.get(table).contains(field))throw new IllegalArgumentException("Campo não autorizado");if(Set.of("DESC","GROWTH","GROWTHTYPE","EFF_YEAR").contains(field)&&!"1".equals(key.get("ALTTIVE_ID")))throw new IllegalArgumentException("Campo novo só autorizado no Projeto");}
     else if(!action.equals("DELETE")||table.equals("Improves")||table.equals("Prj_sectOptMaint")||!key.get("ALTTIVE_ID").equals("0"))throw new IllegalArgumentException("Exclusão não autorizada");
     Table t=db.getTable(table);if(t==null)throw new IllegalStateException("Tabela ausente");
+    if(table.equals("Project")&&t.getRowCount()!=1)throw new IllegalStateException("MDB deve conter um único Project");
     int count=0;for(Row r:t)if(matches(r,key))count++;
     if(count!=1)throw new IllegalStateException("Chave não única: "+table+key);
     Cursor c=t.getDefaultCursor();c.reset();boolean done=false;

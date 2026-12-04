@@ -10,7 +10,7 @@ from results import parse_xls,description_key
 from report_inputs import guided,aggregate
 from iri_reports import show_iri
 from logical170 import export_integrated, current_rows
-VERSION='1.7.0'
+VERSION='1.7.1'
 PAVING={'B2_SC-465','B2_SC-156','B3_SC-350','B3_SC-492'}
 VALIDATED={'SC-110':33.39,'SC-283':25.24}
 UNITS={'volume':'Veículos','los':'Classe','iri':'m/km','cost':'R$/veíc','speed':'km/h','time':'min','cargo':'%','maintenance':'R$/veículo'}
@@ -182,7 +182,14 @@ def show_logical(st,scope='standalone11',contract=None,code=None,template=None):
    f=st.file_uploader('Project MDB retificado, já validado no HDM-4',type='mdb',key=token+'_mdb');st.warning('Use workspace isolado. Confira validade das taxas futuras, manutenção e efeitos de fim do horizonte. A cópia não substitui a análise econômica.')
    if f and st.checkbox('Project MDB corresponde à execução retificada da aba 10; preservar configuração e conferir taxas futuras',key=token+'_mdbok_'+sha(f.getvalue())) and st.button('Gerar MDB complementar',key=token+'_gen'):
     from mdb_writer import read_all,write_copy,verify_database
-    blob=f.getvalue();db=read_all(blob);op=horizon_operation(db,code,b);require(int(float(op['old']))==c['years'][-1],'O Project MDB não tem o horizonte do estudo da aba 10.');result=write_copy(blob,[op]);verify_database(db,read_all(result),[op]);st.session_state[token+'_horizon']=(sha(blob),b,result,op)
+    blob=f.getvalue();st.session_state.pop(token+'_horizon',None)
+    try:
+     db=read_all(blob);op=horizon_operation(db,code,b);pr=db['tables']['Project']['rows'][0]
+     require(norm(pr['NAME'])==norm(c['study']),'O nome do Project MDB não corresponde ao estudo da aba 10.')
+     require(int(float(pr['START_YEAR']))==c['years'][0] and int(float(op['old']))==c['years'][-1],'O Project MDB não tem o horizonte do estudo da aba 10.')
+     result=write_copy(blob,[op]);verify_database(db,read_all(result),[op]);st.session_state[token+'_horizon']=(sha(blob),b,result,op)
+     st.success('Cópia complementar gravada e relida. Confira o horizonte no HDM-4 antes de simular.')
+    except Exception as e:st.error('MDB complementar não gerado: '+str(e));st.info('Alternativa: em workspace isolado, ajuste manualmente o período de análise para terminar em '+str(b)+'.')
    saved=st.session_state.get(token+'_horizon')
    if f and saved and saved[:2]==(sha(f.getvalue()),b):st.download_button('Baixar Project MDB complementar',saved[2],file_name=f'aba11_{code}_manutencao_{b}.mdb',key=token+'_horizondl');st.json(saved[3])
   maint=None;annual=[];mmeta=None
@@ -226,6 +233,6 @@ def show_logical(st,scope='standalone11',contract=None,code=None,template=None):
     allzip=io.BytesIO()
     with zipfile.ZipFile(allzip,'w',zipfile.ZIP_DEFLATED) as z:
      z.writestr(name,st.session_state[sessionkey]);z.writestr('auditoria_projetos_sessao.json',json.dumps(st.session_state.get(sessionkey+'_audits',{}),ensure_ascii=False,indent=2))
-    st.download_button('Baixar consolidado do contrato + auditorias da sessão',allzip.getvalue(),file_name=f"aba11_{contract.replace(chr(32),chr(95))}_consolidado_v170.zip",key=token+'_allzip')
-   st.download_button('Baixar Excel atualizado (.xlsx)',result,file_name=name,key=token+'_dl');st.download_button('Baixar Excel + memória de cálculo (.zip)',out.getvalue(),file_name=f'aba11_{code}_v170_Quadro_Logico_PRELIMINAR.zip',key=token+'_zip')
+    st.download_button('Baixar consolidado do contrato + auditorias da sessão',allzip.getvalue(),file_name=f"aba11_{contract.replace(chr(32),chr(95))}_consolidado_v171.zip",key=token+'_allzip')
+   st.download_button('Baixar Excel atualizado (.xlsx)',result,file_name=name,key=token+'_dl');st.download_button('Baixar Excel + memória de cálculo (.zip)',out.getvalue(),file_name=f'aba11_{code}_v171_Quadro_Logico_PRELIMINAR.zip',key=token+'_zip')
  except Exception as e:st.error('Quadro Lógico: '+str(e))
