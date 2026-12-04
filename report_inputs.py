@@ -141,6 +141,9 @@ def guided(st,c,kind,token):
  f=st.file_uploader('Relatório XLS — '+title,type=['xls'],key=token+'_xls')
  if not f:return None
  raw=f.getvalue();grid=read_grid(raw);token=token+'_'+sha(raw)
+ if kind=='co2':
+  from emissions_reports import show_emissions
+  return show_emissions(st,grid,c,f,raw)
  if kind=='aadt' and is_mt_aadt(grid):
   data=parse_mt_aadt(grid,c)
   meta={'arquivo':f.name,'sha256':sha(raw),'tipo':kind,'unidade':'veic/dia','metodo':'MT AADT (by Vehicle): terceira linha (Total traffic); categorias pelo cabeçalho; seções pela descrição do relatório de custos','registros':len(data)}

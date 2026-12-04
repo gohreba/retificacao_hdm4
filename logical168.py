@@ -11,7 +11,7 @@ from report_inputs import guided,aggregate
 from iri_reports import show_iri
 from logical170 import export_integrated, current_rows
 from comparison_audit import comparison_id,provenance,session_key,complement_differences,ComplementMismatch,require_active_reference
-VERSION='1.7.7'
+VERSION='1.7.7.1'
 PAVING={'B2_SC-465','B2_SC-156','B3_SC-492'}
 VALIDATED={'SC-110':33.39,'SC-283':25.24}
 UNITS={'volume':'Veículos','los':'Classe','iri':'m/km','cost':'R$/veíc','speed':'km/h','time':'min','cargo':'%','maintenance':'R$/veículo'}
@@ -214,11 +214,11 @@ def show_logical(st,scope='standalone11',contract=None,code=None,template=None):
      except Exception as e:st.error('MDB complementar não gerado: '+str(e));st.info('Alternativa: em workspace isolado, ajuste manualmente o período de análise para terminar em '+str(b)+'.')
     saved=st.session_state.get(token+'_horizon')
     if f and saved and saved[:2]==(sha(f.getvalue()),b):st.download_button('Baixar Project MDB complementar',saved[2],file_name=f'aba11_{code}_manutencao_{b}.mdb',key=token+'_horizondl');st.json(saved[3])
-  maint=None;annual=[];mmeta=None;mdiag=None
+  maint=None;annual=[];mmeta=None;mdiag=None;emission_reference=None
   f=st.file_uploader(('Custos anuais da simulação complementar' if needs_extension else 'Custos anuais da execução retificada')+' — Road Agency and User Cost Streams (Undiscounted) (.xls)',type='xls',key=token+'_mcost_'+str(b))
   if f:
    try:
-    report=parse_xls(f.getvalue(),'agency');reference=c['sources']['retificado']['agency'];st.dataframe([{'origem':'Referência aba 10','arquivo':reference.get('arquivo'),'sha256':reference['sha256'],'horizonte':str(c['years'][0])+'–'+str(c['years'][-1])},{'origem':'Arquivo carregado','arquivo':f.name,'sha256':sha(f.getvalue()),'horizonte':str(report['years'][0])+'–'+str(report['years'][-1])}],hide_index=True);cc=check_complement(c,report,code);require(b<=cc['years'][-1],'Horizonte complementar insuficiente.');st.success(f"Período comum compatível: {cc['diagnostico_periodo_comum']['comparados']} valores conferidos.");x=guided(st,cc,'aadt',token+'_maadt_'+sha(f.getvalue()))
+    report=parse_xls(f.getvalue(),'agency');reference=c['sources']['retificado']['agency'];st.dataframe([{'origem':'Referência aba 10','arquivo':reference.get('arquivo'),'sha256':reference['sha256'],'horizonte':str(c['years'][0])+'–'+str(c['years'][-1])},{'origem':'Arquivo carregado','arquivo':f.name,'sha256':sha(f.getvalue()),'horizonte':str(report['years'][0])+'–'+str(report['years'][-1])}],hide_index=True);cc=check_complement(c,report,code);require(b<=cc['years'][-1],'Horizonte complementar insuficiente.');st.success(f"Período comum compatível: {cc['diagnostico_periodo_comum']['comparados']} valores conferidos.");emission_reference={**cc,'custos_sha256':sha(f.getvalue()),'custos_arquivo':f.name};x=guided(st,cc,'aadt',token+'_maadt_'+sha(f.getvalue()))
     if x:
      tt,tm=x;maint,annual=maintenance_actual(report,tt,ss,a,b);mmeta={'custos_sha256':sha(f.getvalue()),'custos_arquivo':f.name,'trafego':tm,'data':report['date'],'periodo':[a,b],'referencia_sha256':reference['sha256'],'diagnostico_periodo_comum':cc['diagnostico_periodo_comum']};st.dataframe(annual,hide_index=True);st.metric('Manutenção por passagem equivalente',f'R$ {maint:.5f}')
    except ComplementMismatch as e:
@@ -232,14 +232,30 @@ def show_logical(st,scope='standalone11',contract=None,code=None,template=None):
   if los is not None:next(r for r in rr if r['indicador']=='los')['status']='INFORMADO_PRELIMINAR'
   if mmeta:
    next(r for r in rr if r['indicador']=='maintenance').update(fonte=mmeta['custos_arquivo']+' | '+mmeta['custos_sha256']+' | AADT: '+str(mmeta['trafego'].get('arquivo','relatório complementar'))+' | '+str(a)+'–'+str(b))
+  co2meta=None
   with st.expander('Emissões de CO₂ — relatório complementar opcional',expanded=False):
    try:
+    from emissions_reports import emission_years,check_emission_overlap
     d=xlsx_read(raw)[PROFILES[code][0]];rows=[int(k[1:]) for k,v in d.items() if re.fullmatch(r'C\d+',k) and norm(v).startswith('emissao de co2')]
     if rows:
-     unit=str(d['D'+str(rows[0])]);x=guided(st,c,'co2',token+'_co2')
+     row=rows[0];unit=str(d['D'+str(row)]);description=' '.join(str(v) for k,v in d.items() if re.fullmatch(r'[I-Z]+{0}'.format(row),k) and isinstance(v,str))
+     years_co2=emission_years(d.get('E'+str(row),''),description,a,b);scope_co2={**c,'sections':{s:c['sections'][s] for s in ss}}
+     st.caption(f'Período exigido pelo Quadro Lógico: {years_co2[0]}–{years_co2[-1]}. Exporte Emissions Summary da execução retificada da aba 10.')
+     x=guided(st,c,'co2',token+'_co2')
      if x:
-      vals,co2meta=x;val=aggregate(vals,{**c,'sections':{s:c['sections'][s] for s in ss}},'co2',co2meta['unidade'],'PROJETO',[2027],unit);rr.append(dict(indicador='co2',descricao='Emissões de CO₂ em 2027',unidade=unit,valor=val,status='CALCULADO_PRELIMINAR',metodo='Soma por seção no ano 2027',fonte=co2meta['arquivo']+' | '+co2meta['sha256'],pendencia=''))
-   except Exception as e:st.warning('CO₂ pendente: '+str(e))
+      vals,meta0=x;co2meta={'relatorio_retificado':meta0,'escopo':ss,'periodo':years_co2,'alternativa':'PROJETO','co2_2027_t':aggregate(vals,scope_co2,'co2',meta0['unidade'],'PROJETO',[2027],'Toneladas')}
+      st.metric('CO₂ anual em 2027 (t/ano)',f"{co2meta['co2_2027_t']:.2f}");st.caption('Valor anual diagnóstico; o Quadro Lógico pode exigir o total acumulado.')
+      if norm(unit)!='toneladas':raise ValueError('O modelo exige '+unit+'; este relatório fornece CO₂, não CO₂e. Indicador não preenchido.')
+      if not set(years_co2)<=set(c['years']):
+       require(emission_reference is not None and set(years_co2)<=set(emission_reference['years']),'Para o acumulado, valide os custos anuais da simulação complementar acima e carregue seu Emissions Summary.')
+       st.markdown('**Emissões da simulação complementar (horizonte integral)**');xx=guided(st,emission_reference,'co2',token+'_co2_comp_'+emission_reference['custos_sha256'])
+       require(xx is not None,'Carregue o Emissions Summary da mesma execução complementar de manutenção.')
+       vv,mm=xx;co2meta['relatorio_complementar']=mm;co2meta['custos_complementares_sha256']=emission_reference['custos_sha256'];co2meta['registros_comuns_conferidos']=check_emission_overlap(vals,meta0['unidade'],vv,mm['unidade']);vals,meta0=vv,mm
+      val=aggregate(vals,scope_co2 if set(years_co2)<=set(c['years']) else {**scope_co2,'years':emission_reference['years']},'co2',meta0['unidade'],'PROJETO',years_co2,unit)
+      co2meta.update(unidade_quadro=unit,valor_quadro=val);st.metric('CO₂ do período — toneladas',f'{val:.2f}');rr.append(dict(indicador='co2',descricao='Emissões de CO₂ '+str(years_co2[0])+'–'+str(years_co2[-1]),unidade=unit,valor=val,status='CALCULADO_PRELIMINAR',metodo='Soma de massa anual por seção e ano; alternativa PROJETO; período '+str(years_co2[0])+'–'+str(years_co2[-1]),fonte=meta0['arquivo']+' | '+meta0['sha256'],pendencia=''))
+   except Exception as e:
+    st.warning('CO₂ pendente: '+str(e))
+    if co2meta is not None:co2meta['pendencia']=str(e)
   current=current_rows(c,t,src,ss)
   st.markdown('**Situação Atual — 2026 (estimativas de tráfego)**')
   st.dataframe(current,hide_index=True)
@@ -248,7 +264,7 @@ def show_logical(st,scope='standalone11',contract=None,code=None,template=None):
   st.dataframe(rr,hide_index=True)
   st.caption('Exportação integrada ao Quadro Lógico: colunas 2026 e 2027 antes de Fontes. Colunas históricas preservadas; nos modelos BNDES 2/3, situação atual sem ano explícito permanece separada. Memória de cálculo e auditoria em abas próprias; QL Geral não recalculado.')
   if any(r['valor'] is not None for r in rr+current):
-   result=export_integrated(raw,code,rr,current);audit={'versao':VERSION,'status':'PRELIMINAR','projeto_codigo':code,'sha_modelo':sha(raw),'sha_saida':sha(result),'sha_comparacao':sha(cmp_raw),'id_comparacao':cid,'relatorios_referencia':provenance(c),'escopo':ss,'periodo':[a,b],'trafego':src,'iri':iri_meta,'manutencao':mmeta,'diagnostico_manutencao':mdiag,'indicadores':rr,'indicadores_2026':current,'memoria_manutencao':annual}
+   result=export_integrated(raw,code,rr,current);audit={'versao':VERSION,'status':'PRELIMINAR','projeto_codigo':code,'sha_modelo':sha(raw),'sha_saida':sha(result),'sha_comparacao':sha(cmp_raw),'id_comparacao':cid,'relatorios_referencia':provenance(c),'escopo':ss,'periodo':[a,b],'trafego':src,'iri':iri_meta,'co2':co2meta,'manutencao':mmeta,'diagnostico_manutencao':mdiag,'indicadores':rr,'indicadores_2026':current,'memoria_manutencao':annual}
    out=io.BytesIO();name=f'aba11_{contract.replace(" ","")}_Quadros_Logicos_2026_2027_PRELIMINAR.xlsx'
    with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:z.writestr(name,result);z.writestr('auditoria_quadro_logico.json',json.dumps(audit,ensure_ascii=False,indent=2));z.writestr('indicadores.csv',csv_out(rr));z.writestr('manutencao_anual.csv',csv_out(annual) if annual else '')
    if st.button('Incorporar este projeto ao Excel consolidado da sessão',key=token+'_save'):
@@ -257,6 +273,6 @@ def show_logical(st,scope='standalone11',contract=None,code=None,template=None):
     allzip=io.BytesIO()
     with zipfile.ZipFile(allzip,'w',zipfile.ZIP_DEFLATED) as z:
      z.writestr(name,st.session_state[sessionkey]);z.writestr('auditoria_projetos_sessao.json',json.dumps(st.session_state.get(sessionkey+'_audits',{}),ensure_ascii=False,indent=2))
-    st.download_button('Baixar consolidado do contrato + auditorias da sessão',allzip.getvalue(),file_name=f"aba11_{contract.replace(chr(32),chr(95))}_consolidado_v177.zip",key=token+'_allzip')
-   st.download_button('Baixar Excel atualizado (.xlsx)',result,file_name=name,key=token+'_dl');st.download_button('Baixar Excel + memória de cálculo (.zip)',out.getvalue(),file_name=f'aba11_{code}_v177_Quadro_Logico_PRELIMINAR.zip',key=token+'_zip')
+    st.download_button('Baixar consolidado do contrato + auditorias da sessão',allzip.getvalue(),file_name=f"aba11_{contract.replace(chr(32),chr(95))}_consolidado_v1771.zip",key=token+'_allzip')
+   st.download_button('Baixar Excel atualizado (.xlsx)',result,file_name=name,key=token+'_dl');st.download_button('Baixar Excel + memória de cálculo (.zip)',out.getvalue(),file_name=f'aba11_{code}_v1771_Quadro_Logico_PRELIMINAR.zip',key=token+'_zip')
  except Exception as e:st.error('Quadro Lógico: '+str(e))
