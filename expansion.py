@@ -1,4 +1,4 @@
-"""Perfis de expansão v1.7.4, baseados nos seis pares de inspeção recebidos.
+"""Perfis de expansão v1.7.5, baseados nos seis pares de inspeção recebidos.
 Planejamento condicionado; nenhuma inferência de custo de obra a partir de consultoria.
 """
 from pathlib import Path
@@ -128,6 +128,18 @@ def traffic_plan(code,dbs,annual_confirmed=False):
   for k in CLASSES:details.append(dict(secao=name,classe=CLASSES[k],mdb_projeto_2026=float(q[k]),projeto_2027=float(total*comp[k]/100)))
  return ops,details,series
 
+def expansion_cost_scale(code,r):
+ """Recognize only the inspected SC-305 inactive-slot residue; do not relax other profiles."""
+ sid=r['IMPSTD_ID'];scale=scale_hint(r)
+ need(r['COST_UNITS']=='0','Unidade de custo não reconhecida: '+sid)
+ if scale in (1,100):return scale,False
+ if code=='B3_SC-305' and sid in ('14','15') and r['DURATION']=='2':
+  # Exact original fingerprint is already verified by checked_dbs. These two
+  # patterns contain an inactive third slot; the two active percentages sum to 100.
+  if tuple(D(r[k]) for k in SLOTS)==(D(40),D(60),D(30),D(0),D(0)):
+   return 100,True
+ raise ValueError('Unidade de custo/parcelas não reconhecida: '+sid)
+
 def improvement_plan(code,dbs,summary,schedule,maintenance):
  p=PROFILES[code];pr,links,std=checked_dbs(code,dbs);need(code!='B2_SC-156','Novas seções não mapeadas; não gerar plano de gravação.')
  starts={r['secao']:r['inicio_capital'] for r in schedule};length=sum(D(str(p['lengths'][s])) for s in p['targets']);need(length>0,'Extensão da obra nula.')
@@ -140,12 +152,12 @@ def improvement_plan(code,dbs,summary,schedule,maintenance):
  for sid in sorted({l['padroes'][0] for l in links}):
   ll=[l for l in links if l['padroes']==[sid]];r=stdmap[sid];ss={l['secao'] for l in ll};need(len(ss)==len(ll),'Mais de uma intervenção por seção não suportada.')
   years={starts.get(s) for s in ss};need(len(years)==1 and None not in years,'Padrão compartilhado com inícios diferentes: '+sid);start=years.pop();need(start<=2026 and all(int(l['eff_year_original'])<=start for l in ll),'Início efetivo incompatível.')
-  scale=scale_hint(r);need(scale in (1,100) and r['COST_UNITS']=='0','Unidade de custo/parcelas não reconhecida: '+sid)
+  scale,residual=expansion_cost_scale(code,r)
   # Effective start may differ from EFF_YEAR; preserve original link, require HDM operational confirmation.
   vals=schedule_values(start,2026,len(SLOTS),scale);km=sum(D(str(p['lengths'][s])) for s in ss)
   fin=D(str(summary['global_financeiro']))*D(r['FIN_COST'])/wf;eco=D(str(summary['global_economico']))*D(r['ECON_COST'])/we
   for f,v in {'DURATION':2027-start,'FIN_COST':fin,'ECON_COST':eco,**dict(zip(SLOTS,vals))}.items():upd('padroes','Improves',{'IMPSTD_ID':sid},r,f,v)
-  plans.append(dict(id=sid,secoes=', '.join(sorted(ss)),inicio=start,conclusao=2026,duracao=2027-start,extensao_km=float(km),economico_km=float(eco),financeiro_km=float(fin),economico_total=float(eco*km)))
+  plans.append(dict(id=sid,secoes=', '.join(sorted(ss)),inicio=start,conclusao=2026,duracao=2027-start,extensao_km=float(km),economico_km=float(eco),financeiro_km=float(fin),economico_total=float(eco*km),parcelas_originais=[str(r[k]) for k in SLOTS],duracao_original=int(r['DURATION']),escala_parcelas=scale,parcelas_propostas=[str(v) for v in vals],residuo_fora_duracao_original=residual,criterio_parcelas='40+60=100 nos dois anos ativos; terceiro campo residual substituído pelo cronograma retificado' if residual else 'Escala original reconhecida; cronograma retificado integral'))
  need(len({l['secao'] for l in links})==len(links),'Sobreposição de padrões por seção; revisar alocação.')
  if maintenance=='postergar':
   ids={l['chave'][2] for l in links}
