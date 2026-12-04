@@ -14,7 +14,7 @@ from budget import get_workbook
 from traffic import prepare_traffic, SHARED_MODES
 from improvements import (get_blob, standards_candidates, read_mdb, load_integrated,
  inspect_links, prepare_plan, require, rows, csv_data, num, integer, SLOTS, schedule_values)
-VERSION='1.6.9'
+VERSION='1.7.0'
 PKEY=('ANALYSISID','ALTTIVE_ID','DIVPD_ID')
 DKEY=('ANALYSISID','ALTTIVE_ID','SEC_ID','DIVPD_ID')
 VKEY=(*DKEY,'VEH_ID')

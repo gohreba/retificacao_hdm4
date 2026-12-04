@@ -1,4 +1,4 @@
-"""Perfis de expansão v1.6.9, baseados nos seis pares de inspeção recebidos.
+"""Perfis de expansão v1.7.0, baseados nos seis pares de inspeção recebidos.
 Planejamento condicionado; nenhuma inferência de custo de obra a partir de consultoria.
 """
 from pathlib import Path
