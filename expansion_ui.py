@@ -187,4 +187,4 @@ def show_expansion(st,contract,code,ctx,tabs):
  with t10:show_results(st,'exp10_'+code,code)
  with t11:
   from logical168 import show_logical
-  show_logical(st,'exp11',contract,code,ctx['ql'].getvalue() if ctx['ql'] else None)
+  show_logical(st,'exp11',contract,code,ctx['ql'].getvalue() if ctx['ql'] else None,measurement=m if not be else None)

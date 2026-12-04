@@ -7,7 +7,7 @@ from traffic import MODES, SHARED_MODES, prepare_traffic, load_budget_package, e
 from improvements import show_improvements
 from mdb_writer import VERSION, show_writer
 from results import show_results
-APP_VERSION = "1.7.7.1"  # Comparação e indicadores; schema orçamentário preservado.
+APP_VERSION = "1.7.8"  # Comparação e indicadores; schema orçamentário preservado.
 from catalog import CATALOG
 from onboarding import show_onboarding, original_schedule
 from workspace_ui import show_workspace, TAB_LABELS, attach_schedule_report
@@ -154,4 +154,4 @@ with t10:
  show_results(st,"tab10_"+code,code)
 
 with t11:
- show_logical(st,"tab11",contract,code,ql.getvalue() if ql else None)
+ show_logical(st,"tab11",contract,code,ql.getvalue() if ql else None,measurement=m)

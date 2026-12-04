@@ -171,7 +171,12 @@ def export_integrated(raw,code,rows,current=()):
                 if label=='custo de manutencao pos-obra':found['maintenance']=n
                 if 'veiculos de carga' in label and 'cargo' not in found:found['cargo']=n
             return found
-        loc=find_rows();require({'volume','speed','time','cost','iri','maintenance'}<=set(loc),'Indicadores mínimos ausentes.')
+        loc=find_rows()
+        from fiscal import locate_iss
+        try: fiscal_loc=locate_iss(d)
+        except ValueError: fiscal_loc=None
+        if fiscal_loc:loc.update(iss_total=fiscal_loc[0],iss_pct=fiscal_loc[1])
+        require({'volume','speed','time','cost','iri','maintenance'}<=set(loc),'Indicadores mínimos ausentes.')
         # Missing rows precede maintenance, keeping the objective group together.
         missing=[k for k in ('los','cargo') if k not in loc];ri=loc['maintenance'];dr=len(missing)
         # A historical incompatible unit with actual data must not be relabelled. Add a separate indicator instead.
@@ -225,7 +230,7 @@ def export_integrated(raw,code,rows,current=()):
             if k not in missing and norm(d.get('D'+str(n-(dr if n>=ri+dr else 0)), '')).replace(' ','') not in accepted[k]:
                 put(root,uaddr,UNITS[k],s_at(uaddr))
         allrows=[dict(r,ano=2027) for r in rows]+[dict(r,ano=2026) for r in current]
-        formats={'volume':3,'speed':custom_fmt(styles,'0.0'),'time':custom_fmt(styles,'0.0'),'iri':custom_fmt(styles,'0.0'),'cost':custom_fmt(styles,'0.00'),'cargo':custom_fmt(styles,'0.00%'),'maintenance':custom_fmt(styles,'0.00000')}
+        formats={'volume':3,'speed':custom_fmt(styles,'0.0'),'time':custom_fmt(styles,'0.0'),'iri':custom_fmt(styles,'0.0'),'cost':custom_fmt(styles,'0.00'),'cargo':custom_fmt(styles,'0.00%'),'maintenance':custom_fmt(styles,'0.00000'),'iss_total':custom_fmt(styles,'#,##0.00'),'iss_pct':custom_fmt(styles,'0.00%'),'co2':custom_fmt(styles,'#,##0.00')}
         for r in allrows:
             k=r['indicador'];n=loc.get(k)
             if n is None:continue
@@ -233,15 +238,15 @@ def export_integrated(raw,code,rows,current=()):
             if existing is not None and existing.find(Q('f')) is not None:
                 r.update(status='FORMULA_PRESERVADA_NAO_REVALIDADA',pendencia='Fórmula existente protegida; resultado proposto não gravado.')
                 continue
-            if val is None and existing is not None:
+            if val is None and existing is not None and k not in ('iss_total','iss_pct'):
                 previous=d.get(addr) if not dc and not dr else existing.findtext(Q('v')) if existing.get('t') not in ('s','inlineStr') else (''.join(existing.find(Q('is')).itertext()) if existing.get('t')=='inlineStr' and existing.find(Q('is')) is not None else None)
                 if previous not in (None,'','-','—','Pendente'):
                     # Keep previous entries, but do not claim to have recalculated or validated them.
-                    try:r['valor']=finite(previous)*(100 if k=='cargo' else 1)
+                    try:r['valor']=finite(previous)*(100 if k in ('cargo','iss_pct') else 1)
                     except (ValueError,TypeError):r['valor']=previous
                     r.update(status='PRESERVADO_NAO_REVALIDADO',fonte='Valor já presente no modelo de entrada',pendencia='Novo insumo ausente; resultado anterior não revalidado.')
                     continue
-            if k=='cargo' and val is not None:val=finite(val)/100
+            if k in ('cargo','iss_pct') and val is not None:val=finite(val)/100
             sty=style_for(styles,s_at('G'+str(n)),formats.get(k,0),pending=val is None,wrap=True)
             put(root,addr,'Pendente' if val is None else val,sty)
         # Empty other cells receive neutral dashes, never invented jobs/population/physical progress.
@@ -260,6 +265,21 @@ def export_integrated(raw,code,rows,current=()):
             before_n=n-(dr if n>=ri+dr else 0);old=d.get(cl(source+1)+str(before_n),'') if k not in missing else 'Indicador retificado; metodologia e origem na memória de cálculo.'
             if note not in str(old):put(root,addr,(str(old)+'\n'+note).strip(),style_for(styles,s_at(addr),wrap=True))
             row=next(x for x in root.find(Q('sheetData')) if x.get('r')==str(n));row.set('ht',str(max(75,float(row.get('ht','15')))));row.set('customHeight','1')
+        # Explain the fiscal reference on the visible institutional sheet without changing historical values.
+        for k in ('iss_total','iss_pct'):
+            if k not in loc:continue
+            relevant=[r for r in allrows if r['indicador']==k]
+            if not relevant:continue
+            n=loc[k];addr=cl(source+dc+1)+str(n);cell=map_cells(root).get(addr)
+            if cell is None or cell.find(Q('f')) is not None:continue
+            before_n=n-(dr if n>=ri+dr else 0);old=str(d.get(cl(source+1)+str(before_n),'') or '')
+            # Replace only our own generated suffix on re-export.
+            old=old.split('\n[ISS retificado]')[0]
+            extra='\n[ISS retificado] 2027 representa o total final dos contratos, não a receita anual de 2027. Consulte a memória de cálculo para BASE, data e natureza do valor.'
+            for r in relevant:
+                if r['valor'] is not None:extra+='\n'+str(r['ano'])+': '+r['status']+'; '+r['metodo']
+            put(root,addr,old+extra,style_for(styles,s_at(addr),wrap=True))
+            row=next(x for x in root.find(Q('sheetData')) if x.get('r')==str(n));row.set('ht',str(max(100,float(row.get('ht','15')))));row.set('customHeight','1')
         dimensions(root);changed[path]=dump(root)
         # Dedicated workbook audit sheets, cumulative by project and year.
         for j,name in enumerate(AUDIT_NAMES):
