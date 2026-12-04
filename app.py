@@ -98,7 +98,7 @@ with t7:
  st.subheader('Retificação das taxas de crescimento e VMD — '+p['project'])
  st.info('Mantém o ano-base, os volumes iniciais e as taxas originais. As demais obras são comuns à Base e ao Projeto; a obra avaliada tem efeito em 2027. Gera uma única planilha com orçamento e tráfego retificados. Nenhum MDB é alterado.')
  st.caption('Série anual de 2022 a 2043: Base e Projeto separados no CSV. Na aba original do Excel, a série anual representa Projeto; o bloco G:J apresenta os volumes de referência de 2027 e não integra a sequência anual.')
- source=st.radio('Origem do orçamento já retificado',['Carregar pacote ZIP da aba 06 (v1.1 ou v1.2)','Usar orçamento gerado na aba 06 desta sessão'],key='traf_source_'+scopekey)
+ source=st.radio('Origem do orçamento já retificado',['Carregar pacote ZIP da aba 06','Usar orçamento gerado na aba 06 desta sessão'],key='traf_source_'+scopekey)
  selected_budget=None
  try:
   original=get_workbook(data,p,uploads)

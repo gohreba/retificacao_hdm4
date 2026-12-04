@@ -4,6 +4,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 import json
 from core import sha,xlsx_read,parse_pdf,norm
 from budget import export_budget,prepare_budget
+from budget_mapping import MappingRequired
 from budget_ui import show_budget_diagnostic,show_budget_retification
 from traffic import load_budget_package
 from improvements import rows,inspect_links,export_plan,csv_data
@@ -21,8 +22,8 @@ def pack(items):
  return out.getvalue()
 def show_expansion(st,contract,code,ctx,tabs):
  p=PROFILES[code];blobs=ctx['blobs'];names=ctx['names'];token=ctx['token'];hashes={k:sha(v) for k,v in blobs.items()};t1,t2,t3,t4,t5,t6,t7,t8,t9,t10,t11=tabs
- info={'versao':'1.7.5','contrato_bndes':contract,'projeto_codigo':code,'projeto':p['name'],'arquivos':{k:{'nome':names[k],'sha256':v} for k,v in hashes.items()},'status':'PRELIMINAR','perfil':p}
- wb=m=dbs=bp=report=schedule=None;be=[];de=[];se=[];te=[];ie=[];budget_zip=None;summary=None;traffic_ops=None;improvement_ops=None;series=[];plan=[];source='';evidence='';maint=None;traffic_ok=False
+ info={'versao':'1.7.6','contrato_bndes':contract,'projeto_codigo':code,'projeto':p['name'],'arquivos':{k:{'nome':names[k],'sha256':v} for k,v in hashes.items()},'status':'PRELIMINAR','perfil':p}
+ wb=m=dbs=bp=report=schedule=None;be=[];de=[];se=[];te=[];ie=[];budget_zip=None;summary=None;ba=None;traffic_ops=None;improvement_ops=None;series=[];plan=[];source='';evidence='';maint=None;traffic_ok=False
  with t1:
   st.subheader('Inventário — '+p['name']);st.write('Contrato esperado de obra:',p['contract']);st.write('Horizonte original:',p['years']);st.write('Extensão de rede (km):',round(sum(p['lengths'].values()),3),'| Extensão dos Improvements existentes (km):',round(sum(p['lengths'][s] for s in p['targets']),3));st.dataframe([{'secao':s,'km':v,'intervencao_vinculada':s in p['targets']} for s,v in p['lengths'].items()],hide_index=True)
   with st.expander('Rastreabilidade — nomes e hashes'):st.write(info['arquivos'])
@@ -45,11 +46,12 @@ def show_expansion(st,contract,code,ctx,tabs):
   prepare_budget(bp,m,code)
   # In-memory exporter validates actual formulas/layout before enabling the user workflow.
   export_budget(blobs['planilha'],bp,m,code,None,dict(escopo=True,referencia_monetaria=True,mapeamento=True,exportacao=True))
+ except MappingRequired:pass # decisão de conciliação na aba 06, não um bloqueio de layout
  except Exception as e:be.append('Orçamento: '+str(e))
  with t2:
   bv=show_budget_diagnostic(st,bp,m,code,be)
   if code=='B2_SC-156':st.warning('B1 e C2 da planilha recebida indicam contratos de obra distintos. Confirme a identidade do contrato antes de corrigir os insumos; as duas novas seções também precisam de inspeção.')
-  if code=='B3_SC-492':st.warning('Quatro grupos de aquisição (RR, EAI, AMP, AB) não aparecem separadamente na medição enviada. Não excluir nem adicionar valores sem conciliação documental.')
+  if code=='B3_SC-492':st.caption('Se os grupos de aquisição RR, EAI, AMP e AB não estiverem discriminados, utilize a conciliação dinâmica da aba 06. Não presumir sua incorporação à Pavimentação.')
   if code=='B3_SC-305':st.warning('A correspondência Instalações e Trabalhos → Infraestrutura é proposta; confirme a equivalência antes de aprovar o mapeamento.')
   if code=='B3_SC-120':st.warning('Cabeçalho B2 indica CT-346/2022, C3 indicava CT-346/2023 na inspeção. Corrija apenas a identificação após confirmação documental. Confirme também a diferença de extensão SICOP × modelada.')
   with st.expander('Dados originais para conferência'):
@@ -98,7 +100,7 @@ def show_expansion(st,contract,code,ctx,tabs):
   if not te:
    budget_source=st.radio('Origem do orçamento já retificado',['Usar orçamento gerado na aba 06 desta sessão','Carregar pacote ZIP da aba 06'],key='exp_budgetsource_'+token)
    if budget_source.startswith('Carregar'):
-    budget_zip=None;summary=None;u=st.file_uploader('Pacote de retificação do orçamento (.zip)',type='zip',key='exp_loadbudget_'+token)
+    budget_zip=None;summary=None;ba=None;u=st.file_uploader('Pacote de retificação do orçamento (.zip)',type='zip',key='exp_loadbudget_'+token)
     if u and bv:
      try:_,ba,_=load_budget_package(u.getvalue(),blobs['planilha'],bp,m,code);budget_zip=u.getvalue();summary=ba['resultado']
      except Exception as e:st.error(str(e))
@@ -153,7 +155,7 @@ def show_expansion(st,contract,code,ctx,tabs):
    else:ie.append('Defina o tratamento da manutenção.')
   for e in ie:st.warning(e)
  with t5:
-  info['bloqueios']={'orcamento':be,'mdb':de,'cronograma':se,'trafego':te,'improvements':ie};items={'diagnostico.json':dump(info)}
+  info['bloqueios']={'orcamento':be or ([] if budget_zip else ['Aba 06/07: orçamento não aprovado.']),'mdb':de,'cronograma':se,'trafego':te,'improvements':ie};items={'diagnostico.json':dump(info)}
   if wb:items['planilha_valores_cache.json']=dump(wb)
   if schedule:items['cronograma_capital_original.json']=dump(schedule)
   st.download_button('Baixar diagnóstico (.zip)',pack(items),file_name=f'aba5_{code}_diagnostico.zip',key='exp_diagdl_'+token)
@@ -163,10 +165,10 @@ def show_expansion(st,contract,code,ctx,tabs):
   if errors:
    for e in dict.fromkeys(errors):st.error(e)
   else:
-   ops=traffic_ops+improvement_ops;audit={'versao':'1.7.5','status':'PRELIMINAR_TESTE_ISOLADO','projeto_codigo':code,'sha_originais':hashes,'fonte_original':source,'fonte_cronograma':evidence,'manutencao':maint,'custos':summary,'operacoes':ops};opkey=sha(dump(audit).encode());st.dataframe([{**o,'key':str(o['key'])} for o in ops],hide_index=True)
+   ops=traffic_ops+improvement_ops;audit={'versao':'1.7.6','status':'PRELIMINAR_TESTE_ISOLADO','projeto_codigo':code,'sha_originais':hashes,'fonte_original':source,'fonte_cronograma':evidence,'manutencao':maint,'custos':summary,'auditoria_orcamento':ba,'sha_pacote_orcamento':sha(budget_zip),'operacoes':ops};opkey=sha(dump(audit).encode());st.dataframe([{**o,'key':str(o['key'])} for o in ops],hide_index=True)
    st.warning('Somente cópias em workspace isolado; WorkStds contém padrões de outros projetos. Validar resultados no HDM-4 antes da entrega.')
    if st.checkbox('Autorizo somente cópias preliminares, após conferir o plano e o separador decimal.',key='exp_writeok_'+opkey):
-    st.download_button('Baixar plano de gravação (JSON)',dump(audit),file_name=f'aba9_{code}_v175_plano_mdb_PRELIMINAR.json',key='exp_plandl_'+opkey)
+    st.download_button('Baixar plano de gravação (JSON)',dump(audit),file_name=f'aba9_{code}_v176_plano_mdb_PRELIMINAR.json',key='exp_plandl_'+opkey)
     if st.button('Gerar e verificar MDBs retificados',key='exp_write_'+opkey):
      st.session_state.pop('_exp166_output',None)
      try:
@@ -181,7 +183,7 @@ def show_expansion(st,contract,code,ctx,tabs):
       audit['sha_retificados']={k:sha(v) for k,v in result.items()};items={'MDB/'+names[k].replace('\\','/').rsplit('/',1)[-1]:v for k,v in result.items()};items.update({'auditoria_mdb.json':dump(audit),'cronogramas_individuais.csv':csv_data(plan),'LEIA-ME.txt':'PRELIMINAR. Importar em workspace isolado, simular, conferir cronograma por intervenção, manutenção e BASE. Não substituir objects.dat ou RunData.mdb.'});st.session_state['_exp166_output']=(opkey,pack(items))
      except Exception as e:st.error('Gravação bloqueada: '+str(e))
     saved=st.session_state.get('_exp166_output')
-    if saved and saved[0]==opkey:st.success('Cópias gravadas e relidas. Simulação ainda não validada.');st.download_button('Baixar MDBs retificados',saved[1],file_name=f'aba9_{code}_v175_MDB_retificados_PRELIMINAR.zip',key='exp_mdbdl_'+opkey)
+    if saved and saved[0]==opkey:st.success('Cópias gravadas e relidas. Simulação ainda não validada.');st.download_button('Baixar MDBs retificados',saved[1],file_name=f'aba9_{code}_v176_MDB_retificados_PRELIMINAR.zip',key='exp_mdbdl_'+opkey)
  with t10:show_results(st,'exp10_'+code)
  with t11:
   from logical168 import show_logical

@@ -7,7 +7,8 @@ from decimal import Decimal, ROUND_HALF_UP
 from copy import deepcopy
 from lxml import etree as E
 import re, json, csv, posixpath
-from core import norm, sha, reconcile, xlsx_read
+from core import norm, sha, reconcile, xlsx_read, canonical
+from budget_mapping import MappingRequired, mapped_rows
 S='http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 R='http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 Q=lambda n:f'{{{S}}}{n}'
@@ -20,12 +21,14 @@ def get_workbook(data,p,uploads):
  if sha(b)!=p['hashes']['workbook']:raise ValueError('Planilha diferente da identificada no diagnóstico.')
  return b
 
-def prepare_budget(p,m,code,supervision=None):
- rows,missing=reconcile(p,m)
- if missing:raise ValueError('Grupo original sem medição: mapeamento manual necessário.')
+def prepare_budget(p,m,code,supervision=None,conciliation=None):
+ if conciliation is None and len({canonical(r['grupo']) for r in p['budget']})!=len(p['budget']):raise MappingRequired('Nomes originais duplicados: identifique os destinos por célula.')
+ rows,missing=(mapped_rows(p,m,conciliation),[]) if conciliation is not None else reconcile(p,m)
+ if missing:raise MappingRequired('Grupo original sem medição: mapeamento manual necessário.')
  if len({r['codigo'] for r in rows})!=len(rows):raise ValueError('Códigos duplicados.')
+ if len({r['celula'] for r in rows if r['original'] is not None})!=sum(r['original'] is not None for r in rows):raise ValueError('Destinos duplicados.')
  extras=[r for r in rows if r['original'] is None]
- if extras and not(code=='SC-110' and len(extras)==1 and extras[0]['codigo']=='8' and norm(extras[0]['grupo'])=='servicos diversos'):raise ValueError('Grupo novo fora do layout validado.')
+ if extras and not(code=='SC-110' and len(extras)==1 and extras[0]['codigo']=='8' and norm(extras[0]['grupo'])=='servicos diversos'):raise MappingRequired('Grupo novo fora do layout validado.')
  if sum(cents(r['acumulado']) for r in rows)!=cents(m['total']):raise ValueError('Valores não conciliam com SICOP.')
  new=[]
  for r in rows:
@@ -42,7 +45,7 @@ def export_budget(original,p,m,code,supervision=None,approval=None):
  if not approval or not all(approval.get(k) for k in ['escopo','referencia_monetaria','mapeamento','exportacao']):raise ValueError('Confirmações obrigatórias não preenchidas.')
  if supervision is not None and not str(approval.get('fonte_supervisao','')).strip():raise ValueError('Informe a fonte da supervisão.')
  if sha(original)!=p['hashes']['workbook']:raise ValueError('Hash da planilha não confere.')
- rows,result=prepare_budget(p,m,code,supervision)
+ rows,result=prepare_budget(p,m,code,supervision,approval.get('conciliacao'))
  with ZipFile(BytesIO(original)) as z:
   wb=xml(z.read('xl/workbook.xml')); rel=xml(z.read('xl/_rels/workbook.xml.rels')); ct=xml(z.read('[Content_Types].xml'))
   sheet=next(s for s in wb.find(Q('sheets')) if norm(s.get('name'))=='orcamento')
@@ -132,5 +135,8 @@ def export_budget(original,p,m,code,supervision=None,approval=None):
  if cents(parsed['C'+str(totalrow)])!=cents(m['total']):raise ValueError('Falha na verificação do total exportado.')
  for a,v in [('C'+str(summary[2]),result['global_financeiro']),('D'+str(summary[-1]),result['global_economico_km'])]:
   if cents(parsed[a])!=cents(v):raise ValueError('Falha na verificação do custo exportado: '+a)
- audit={'versao':'1.2.0','status':'ORCAMENTO_PRELIMINAR' if supervision is None or not m['final'] or 'comprovação documental pendente' in str(approval.get('fonte_supervisao','')) else 'ORCAMENTO_RETIFICADO_PARA_CONFERENCIA','projeto':p['project'],'contrato':m['contract'],'medicao':m['measurement'],'data_medicao':m['date'],'medicao_final_indicada':m['final'],'sha_original':sha(original),'sha_exportado':sha(b),'sha_medicao':m['sha256'],'confirmacoes':approval,'grupos':rows,'resultado':result,'limites':'Somente orçamento. Tráfego, cronograma, MDB e Quadro Lógico não alterados. Abrir no Excel e conferir recálculo.'}
+ audit={'versao':'1.7.6' if approval.get('conciliacao') is not None else '1.2.0','status':'ORCAMENTO_PRELIMINAR' if supervision is None or not m['final'] or 'comprovação documental pendente' in str(approval.get('fonte_supervisao','')) else 'ORCAMENTO_RETIFICADO_PARA_CONFERENCIA','projeto':p['project'],'contrato':m['contract'],'medicao':m['measurement'],'data_medicao':m['date'],'medicao_final_indicada':m['final'],'obra_finalizada_indicada':m.get('obra_finalizada',False),'execucao_fisica_pct':m.get('execucao_fisica_pct'),'execucao_financeira_pct':m.get('execucao_financeira_pct'),'observacao_medicao':m.get('observacao',''),'sha_original':sha(original),'sha_exportado':sha(b),'sha_medicao':m['sha256'],'confirmacoes':approval,'grupos':rows,'resultado':result,'limites':'Somente orçamento. Tráfego, cronograma, MDB e Quadro Lógico não alterados. Abrir no Excel e conferir recálculo.'}
+ if approval.get('conciliacao') is not None:
+  audit['conciliacao']={'configuracao':approval['conciliacao'],'medicao_original':m['rows'],'estimativa_rateio':any(r['method']=='proportional' for r in approval['conciliacao']['sources'].values()),'criterio':'Valores em centavos; fatores originais por célula; nenhuma duplicação.'}
+  audit['status']='ORCAMENTO_PRELIMINAR'
  return b,audit

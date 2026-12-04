@@ -88,7 +88,6 @@ def validate_budget_inputs(blobs,wb,measurement,confirmed):
  need(wb is not None and 'planilha' in blobs,'Anexe a planilha original Dados de Projeto HDM.')
  need(measurement is not None and 'medicao' in blobs,'Anexe a medição SICOP válida.')
  p=budget_profile(wb,measurement,sha(blobs['planilha']))
- prepare_budget(p,measurement,CODE)
  return p
 
 def validate_schedule(report,schedule):

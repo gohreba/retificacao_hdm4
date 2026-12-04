@@ -22,7 +22,10 @@ def parse_pdf(data):
  total=field(r'Total da Obra\s+'+pat+r'\s+('+pat+r')')
  if not rows or not total: raise ValueError('Tabela de medição não reconhecida; não utilizar extração parcial.')
  if sum(Decimal(str(r['acumulado'])) for r in rows)!=money(total): raise ValueError('Soma dos grupos difere do total do relatório.')
- return {'contract':field(r'^\s*Contrato\s*:\s*(CT-\S+)'),'measurement':field(r'^\s*Medição\s*:\s*(.+)$'),'date':field(r'^\s*Data da Medição\s*:\s*(\S+)'),'length':float(money(field(r'^\s*Dimensão\s*:\s*([\d.,]+)'))),'final':'medicao final' in norm(t),'total':float(money(total)),'rows':rows,'sha256':sha(data)}
+ obs=field(r'^\s*Observação\s*:\s*(.*)$')
+ def pct(name):
+  v=field(r'^\s*%\s*'+name+r'\s*:\s*([\d.,]+)%');return float(money(v)) if v else None
+ return {'contract':field(r'^\s*Contrato\s*:\s*(CT-\S+)'),'measurement':field(r'^\s*Medição\s*:\s*(.+)$'),'date':field(r'^\s*Data da Medição\s*:\s*(\S+)'),'length':float(money(field(r'^\s*Dimensão\s*:\s*([\d.,]+)'))),'final':'medicao final' in norm(t),'obra_finalizada':bool(re.fullmatch(r'obra\s+(?:finalizada|concluida)[.!]?',norm(obs))),'observacao':obs,'execucao_fisica_pct':pct('Físico'),'execucao_financeira_pct':pct('Financeiro'),'total':float(money(total)),'rows':rows,'sha256':sha(data)}
 def xlsx_read(data):
  with ZipFile(BytesIO(data)) as z:
   ss=[''.join(n.itertext()) for n in ET.fromstring(z.read('xl/sharedStrings.xml')).findall('s:si',N)] if 'xl/sharedStrings.xml' in z.namelist() else []

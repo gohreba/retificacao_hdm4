@@ -77,15 +77,22 @@ def load_budget_package(package,original,p,m,code):
   files=[n for n in z.namelist() if n.lower().endswith('.xlsx')]
   if len(files)!=1:raise ValueError('Pacote precisa conter exatamente uma planilha XLSX.')
   a=json.loads(z.read('auditoria_orcamento.json')); b=z.read(files[0])
-  if a.get('versao') not in ('1.1.0','1.2.0') or a.get('projeto')!=p['project'] or a.get('contrato')!=m['contract'] or a.get('sha_original')!=sha(original) or a.get('sha_medicao')!=m['sha256'] or a.get('sha_exportado')!=sha(b):raise ValueError('Pacote não corresponde ao projeto, planilha original ou medição ativos (hash/versão).')
-  approval=a['confirmacoes']; result=a['resultado']; sup=None if result['supervisao_provisoria'] else result['supervisao_entrada']
+  if a.get('versao') not in ('1.1.0','1.2.0','1.7.6') or a.get('projeto')!=p['project'] or a.get('contrato')!=m['contract'] or a.get('sha_original')!=sha(original) or a.get('sha_medicao')!=m['sha256'] or a.get('sha_exportado')!=sha(b):raise ValueError('Pacote não corresponde ao projeto, planilha original ou medição ativos (hash/versão).')
+  approval=a['confirmacoes']; result=a['resultado'];
+  if (approval.get('conciliacao') is not None)!=(a.get('versao')=='1.7.6'):raise ValueError('Versão incompatível com a configuração de conciliação.')
+  sup=None if result['supervisao_provisoria'] else result['supervisao_entrada']
   rebuilt,check=export_budget(original,p,m,code,sup,approval)
+  if a.get('versao')=='1.7.6' and (check.get('conciliacao')!=a.get('conciliacao') or check['grupos']!=a.get('grupos') or check['status']!=a.get('status')):raise ValueError('Auditoria da conciliação divergente.')
   if check['resultado']!=result:raise ValueError('Valores de auditoria divergentes do orçamento recalculado.')
   # Compare all sheet XMLs against the validated budget output; allows metadata differences only.
   with ZipFile(BytesIO(b)) as bz,ZipFile(BytesIO(rebuilt)) as rz:
    sheets=[n for n in rz.namelist() if re.fullmatch(r'xl/worksheets/sheet\d+\.xml',n)]
    if any(bz.read(n)!=rz.read(n) for n in sheets):raise ValueError('Conteúdo das abas não corresponde à exportação original da aba 06. Use o ZIP original sem salvar no Excel.')
-  return b,a,z.read('grupos_retificados.csv')
+  csv_data=z.read('grupos_retificados.csv')
+  if a.get('versao')=='1.7.6':
+   from budget_ui import csv_bytes
+   if csv_data!=csv_bytes(check['grupos']):raise ValueError('CSV de grupos não corresponde à conciliação auditada.')
+  return b,a,csv_data
 
 def export_traffic(original,budget_copy,budget_audit,p,code,mode,approval):
  if not approval or not all(approval.get(k) for k in ('metodo','premissas','exportacao')):raise ValueError('Confirmações de tráfego obrigatórias.')
