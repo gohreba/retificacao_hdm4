@@ -1,4 +1,32 @@
-# HDM-4 | Retificação de Estudos — v1.7.8
+# HDM-4 | Retificação de Estudos — v1.7.8.1
+
+## v1.7.8.1 — SC-156 com Mariópolis: New Construction Sections
+
+**Entrega preliminar para teste operacional no HDM-4.** Mantém os perfis anteriores e o módulo fiscal da v1.7.8. A exceção de rede assimétrica é restrita ao estudo `Pavimentação SC-156, Divisa SC/PR - São Domingos - c/ Mariópolis`, com topologia e extensões inspecionadas. Não constitui suporte genérico a toda construção nova.
+
+- Insumos: CT-040/2022, planilha com B1/C2 corrigidas, Project, Road Network e WorkStds originais. Aba 01 lê também os vínculos das novas seções, comparando fingerprint complementar. Preserva nomes internos. Confere S2' → NEWSECT_ID 1 e S2'' → 2. Aba 04 exige custos anuais originais, cronograma 2023–2025, parcelas 20/50/30 e custo econômico por km das cinco intervenções.
+- Tráfego: conserva a BASE; reproduz seus volumes, composição e taxas no PROJETO em 2026 nas dez seções existentes; insere evento PROJETO 2027 projetando a abertura original de 2026 por um ano de crescimento por categoria. Exige confirmação de Annual % increase, categorias e hipótese de postergação. Preserva NewSectionTraffic, NewSectionDetails, frota, rede e taxas Xanxerê. Não inventa AADT anual; usar relatório efetivo. As duas novas seções devem operar somente a partir de 2027, a validar no HDM-4.
+- Orçamento: aloca o global financeiro e econômico uma única vez entre três Improvements (IDs 20/21/22, 16,10 km) e duas NewSectionDef (IDs 1/2, 5,01 km), proporcionalmente aos custos unitários originais e extensões. A diferença de 2,36 km entre SICOP (23,47 km) e intervenções modeladas (21,11 km), C11 Ligantes Betuminosos, supervisão e medição não final de 30/11/2026 (89,25%) exigem conferência documental e aprovação específica. Não zera C11 automaticamente nem presume o orçamento definitivo.
+- Cronograma: duração 4 anos, parcelas 25/25/25/25/0, investimento 2023–2026. Manutenção pós-obra das três seções existentes passa de 2026 a 2027; preserva vínculos de manutenção cadastrados em 2023 das duas novas seções, cujo comportamento depende da abertura. Preserva intervenções fora do escopo (inclusive S5). O gravador Java admite somente UPDATE de NewSectionDef nos IDs 1 e 2 e campos autorizados, além das permissões anteriores. Grava em cópia e relê tabelas, verificando chaves e conteúdo; bloqueia dependências adicionais de períodos não mapeadas.
+- Comparador: 10 seções BASE + 12 PROJETO; Comparison of Cost Streams possui 12 blocos PROJETO. Valida chaves por alternativa, inclusive ZIP reaberto, AADT, IRI e emissões. Zero somente como contribuição contábil ao agregado VOC/tempo BASE de seção inexistente, sem criar registros físicos. Gráficos omitem curva BASE quando inexistente. Preserva tolerâncias e metadados.
+- Aba 11: pré-seleciona S1', S1'', S1''', S2', S2'' (21,11 km), confirmação física obrigatória. Em 2026, exclui novas seções do denominador da extensão operacional; em 2027, usa escopo aprovado completo. Bloqueia cronograma de capital ainda original e verifica abertura das duas novas seções nos AADT de referência e complementar. Mantém IRI After works e ISS. Manutenção/CO₂: padrão 20 anos (2027–2046); horizonte principal 2023–2045, complementar somente END_YEAR 2046. CO₂e continua distinto de CO₂.
+- Auditoria: versão 1.7.8.1 nos pacotes de expansão/comparação/indicadores atuais; plano de gravação com cronograma e confirmação de escopo. Schemas legados de orçamento e Improvements BNDES 1 preservados por compatibilidade.
+
+### Implantação e validação operacional SC-156
+
+1. Substituir os arquivos do GitHub por este ZIP, incluindo `sc156.py`, `expansion_profiles.json` e `MdbWriter.java`; Reboot app; conferir cabeçalho v1.7.8.1.
+2. BNDES 2, SC-156 com Mariópolis. Carregar originais, planilha corrigida e medição CT-040/2022. Aba 01: confirmar inspeção. Aba 04: carregar custos anuais originais, confirmar procedência.
+3. Aba 06: revisar mapeamento pavimentação/ligantes, extensão e orçamento. Não zerar C11 sem prova. Aba 07: confirmar semântica e estratégia de tráfego; aprovar plano.
+4. Aba 08: selecionar Transferir manutenção pós-obra para 2027; confirmar escopo físico/orçamento e aprovar os cinco padrões. Aba 09: autorizar cópias preliminares e gerar MDBs.
+5. Workspace isolado: importar rede, padrões e projeto retificados, preservar frota/calibração. Executar estudo e conferir capital por seção nos quatro anos, BASE, AADT pré/pós-abertura e manutenção. Verificar S5 e outras seções. Exportar relatórios e comparar nas abas 10/11.
+6. Após validar execução principal, estender somente horizonte até 2046 em cópia isolada. Exportar custos anuais, MT AADT e Annual Emissions Summary complementares, conferir período comum. Exportar Quadro Lógico e memória. Nível de serviço externo; ISS depende de dados fiscais.
+
+### Testes e limitações desta entrega
+
+225 unittest aprovados localmente (217 anteriores + 8 novos), com os ZIPs privados disponíveis fora do pacote. Testes novos: topologia, vínculos, 101 operações de tráfego, preservação da BASE, alocação integrada, cronograma, abertura, denominador pré-obra e autorização Java. Com o orçamento preliminar recebido, 38 operações de padrões/manutenção foram produzidas e verificadas em memória, sem gravar MDBs. Os sete XLS originais foram lidos por extração diagnóstica independente BIFF8, seguida dos parsers do aplicativo: 506 registros de custos, 276 de comparação incremental, 2.024 registros veiculares de velocidade e RUC cada, 2.024 valores AADT por alternativa, 506 emissões, cinco observações IRI; exportação/reabertura ZIP e gráfico sem BASE. Comparação do mesmo lote original nos dois lados foi exclusivamente teste estrutural, não resultado retificado. Os bloqueios rejeitaram o lote original como retificado. Não há xlrd, Streamlit, mdbtools ou Maven neste ambiente: gravação física Jackcess, interface publicada e nova execução HDM-4 não testadas. A validação de engenharia depende da execução retificada. Arquivos contratuais não integram o pacote.
+
+---
+
 
 ## v1.7.8 — Indicadores de impacto econômico e fiscal (ISS)
 

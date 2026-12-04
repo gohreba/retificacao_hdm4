@@ -4,6 +4,7 @@ Reject mismatched metadata, duplicate keys, missing sections/years and ambiguous
 """
 import math
 from itertools import product
+from sc156 import expected_pairs
 from results import find_value, year, norm, number, scenario_value, description_key
 from core import sha
 
@@ -42,7 +43,7 @@ def blocks(grid,c,kind,year_col=1):
    annual[y]=r
   need(set(annual)==set(c['years']),'Horizonte incompleto em '+s+'/'+a)
   out.append((s,a,annual,b))
- need(seen==set(product(c['sections'],('BASE','PROJETO'))),'Seções/alternativas incompletas.')
+ need(seen==expected_pairs(c),'Seções/alternativas incompletas.')
  return out
 
 def parse_complement(grid,c,kind,columns,unit,year_col=1):
@@ -132,7 +133,7 @@ def parse_mt_aadt(grid,c):
    need(all(abs(trip[0][k]+trip[1][k]-trip[2][k])<=.021 for k in cols),'Tráfego normal + gerado não concilia em '+sec+'/'+str(y))
    for k in CLASSES:data.setdefault((sec,k,y),{})[alt]=trip[2][k]
   need(years==set(c['years']),'Horizonte incompleto em '+sec+'/'+alt)
- need(seen==set(product(c['sections'],('BASE','PROJETO'))),'Seções/alternativas incompletas.')
+ need(seen==expected_pairs(c),'Seções/alternativas incompletas.')
  return data
 
 def guided(st,c,kind,token):

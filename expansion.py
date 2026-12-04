@@ -69,7 +69,16 @@ def checked_dbs(code,dbs):
 def check_schedule(code,report,schedule):
  p=PROFILES[code];need(norm(report['study']) in {norm(p['study']),norm(p.get('legacy_study',p['study']))},'Nome do relatório não corresponde ao MDB inspecionado.')
  need(report['years']==list(range(p['years'][0],p['years'][1]+1)),'Horizonte diferente do original.')
- need(set(report['lengths'])==set(p['lengths']) and all(abs(report['lengths'][k]-p['lengths'][k])<.011 for k in p['lengths']),'Seções/extensões divergentes; confira relatório e variante.')
+ expected=p['lengths']
+ if code=='B2_SC-156':
+  from sc156 import LENGTHS,TARGETS,pairs
+  expected=LENGTHS;need({(r['secao'],r['alternativa']) for r in report['records']}==pairs(report['study'],expected),'Topologia BASE/PROJETO incompatível.')
+  for sec in TARGETS:
+   cap={r['ano']:r['capital'] for r in report['records'] if r['secao']==sec and r['alternativa']=='PROJETO'}
+   need(set(y for y,v in cap.items() if v>.01)=={2023,2024,2025},'SC-156: cronograma original incompatível em '+sec)
+   total=sum(cap.values());need(abs(total-expected[sec]*3876150.25)<=max(5, total*1e-6),'SC-156: custo original/km incompatível em '+sec)
+   need(all(abs(cap[y]-total*f)<=max(2,total*1e-6) for y,f in [(2023,.2),(2024,.5),(2025,.3)]),'SC-156: parcelas originais incompatíveis em '+sec)
+ need(set(report['lengths'])==set(expected) and all(abs(report['lengths'][k]-expected[k])<.011 for k in expected),'Seções/extensões divergentes; confira relatório e variante.')
  for r in schedule:
   if r['secao'] in p['targets']:need(r['inicio_capital'] is not None and r['inicio_capital']<=2026,'Sem início de capital válido para '+r['secao'])
 
@@ -86,7 +95,9 @@ def normal_traffic_diagnostic(dbs):
 
 def traffic_plan(code,dbs,annual_confirmed=False):
  p=PROFILES[code];checked_dbs(code,dbs);pj=dbs['projeto'];per=rows(pj,'Prj_divPeriods');div=rows(pj,'Prj_sectPeriodsDiv');val=rows(pj,'Prj_sectPeriodsDivVals');ops=[];details=[];series=[]
- need(code!='B2_SC-156','São Domingos: duas New Construction Sections na alternativa PROJETO; falta inspeção dos vínculos Prj_newSectOpt e dos dados completos de novas seções. Não gravar.')
+ if code=='B2_SC-156':
+  from sc156 import traffic
+  return traffic(dbs,annual_confirmed)
  need(not rows(pj,'Prj_generatedTraffic'),'Tráfego gerado exige tratamento específico.')
  if not per:
   # Placeholder rows may exist but no active diversion period; retain exactly.
@@ -140,8 +151,11 @@ def expansion_cost_scale(code,r):
    return 100,True
  raise ValueError('Unidade de custo/parcelas não reconhecida: '+sid)
 
-def improvement_plan(code,dbs,summary,schedule,maintenance):
- p=PROFILES[code];pr,links,std=checked_dbs(code,dbs);need(code!='B2_SC-156','Novas seções não mapeadas; não gerar plano de gravação.')
+def improvement_plan(code,dbs,summary,schedule,maintenance,approved=False):
+ p=PROFILES[code];pr,links,std=checked_dbs(code,dbs)
+ if code=='B2_SC-156':
+  from sc156 import improvements_plan
+  return improvements_plan(dbs,links,std,summary,schedule,maintenance,approved)
  starts={r['secao']:r['inicio_capital'] for r in schedule};length=sum(D(str(p['lengths'][s])) for s in p['targets']);need(length>0,'Extensão da obra nula.')
  ops=[];plans=[];pj=dbs['projeto'];stdmap={r['IMPSTD_ID']:r for r in std}
  # Preserve original relative cost allocation across the physical scope.

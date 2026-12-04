@@ -54,7 +54,8 @@ def parse_iri_grid(grid,c,target=2027,allow_partial=False,sections=None):
         ids=[s for s,d in expected_desc.items() if description_key(desc)==description_key(d)]
         need(len(ids)==1,'Seção não reconhecida na aba 10: '+desc);sec=ids[0]
         explicit=find_value(block,'Sect ID:');need(not explicit or explicit==sec,'Sect ID divergente: '+desc)
-        need(alt in ('BASE','PROJETO'),'Alternativa incompatível: '+alt)
+        from sc156 import expected_pairs
+        need((sec,alt) in expected_pairs(c),'Alternativa incompatível: '+alt)
         need((sec,alt) not in seen,'Bloco duplicado no mesmo arquivo: '+sec+'/'+alt);seen.add((sec,alt))
         need(scenario_value(block)==c['sensitivity'],'Cenário de sensibilidade diferente: '+sec+'/'+alt)
         length=number(find_value(block,'Length:').lower().replace('km','').strip())

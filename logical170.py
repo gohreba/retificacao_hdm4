@@ -14,16 +14,19 @@ METHODS={'volume':'365 × Σ(L × VMD)/ΣL','cargo':'100 × Σ(L × VMD de VC1 e
 
 def current_rows(c,t,source,sections,days=365):
     """2026 pre-opening PROJETO traffic estimate, not an observed count."""
+    from sc156 import is_study,NEW
     rows=[];v=p=None;error='Tráfego de 2026 indisponível.'
     if t is not None:
         try:
-            keys=list(product(sections,CLASSES,[2026]));require(keys and all(k in t and 'PROJETO' in t[k] for k in keys),'Tráfego 2026 incompleto por seção/classe.')
-            w={k:finite(t[k]['PROJETO'])*finite(c['sections'][k[0]]) for k in keys};L=sum(c['sections'][s] for s in sections)
+            # Before opening, new sections are not part of the physical operating route.
+            actual_sections=[s for s in sections if s not in NEW] if is_study(c.get('study','')) else sections
+            keys=list(product(actual_sections,CLASSES,[2026]));require(keys and all(k in t and 'PROJETO' in t[k] for k in keys),'Tráfego 2026 incompleto por seção/classe.')
+            w={k:finite(t[k]['PROJETO'])*finite(c['sections'][k[0]]) for k in keys};L=sum(c['sections'][s] for s in actual_sections)
             require(L>0 and min(w.values())>=0 and sum(w.values())>0,'Tráfego 2026 inválido.')
             v=sum(w.values())/L*days;p=100*sum(x for k,x in w.items() if k[1] in ('VC1','VC2'))/sum(w.values());error=''
         except (ValueError,KeyError) as e:error=str(e)
     for k,val,desc in [('volume',v,'Volume anual de tráfego'),('cargo',p,'Percentual de veículos de carga')]:
-        rows.append(dict(indicador=k,descricao=desc,unidade=UNITS[k],valor=val,status='ESTIMATIVA_MODELO_2026' if val is not None else 'PENDENTE',metodo=METHODS[k],fonte=source+' | alternativa PROJETO retificada, 2026, antes da abertura; não é contagem de campo',pendencia=error if val is None else '',ano=2026))
+        rows.append(dict(indicador=k,descricao=desc,unidade=UNITS[k],valor=val,status='ESTIMATIVA_MODELO_2026' if val is not None else 'PENDENTE',metodo=METHODS[k]+(' | somente seções existentes em operação (novas seções excluídas do denominador)' if is_study(c.get('study','')) else ''),fonte=source+' | alternativa PROJETO retificada, 2026, antes da abertura; não é contagem de campo',pendencia=error if val is None else '',ano=2026))
     return rows
 
 def cn(s):

@@ -3,6 +3,7 @@ Does not infer traffic or viability from unit costs, does not overwrite reports.
 """
 import csv, io, json, re, math, hashlib, unicodedata, zipfile
 from collections import defaultdict
+from sc156 import pairs
 KINDS={'agency':'Road Agency and User Cost Streams (Undiscounted)', 'comparison':'Comparison of Cost Streams (Undiscounted)', 'speed':'MT Vehicle Operating Speed Averages', 'ruc':'MT RUC Summary per veh-km by Vehicle'}
 CLASSES={'VL','ON','VC1','VC2'}
 SENSITIVITY={'no sensitivity analysis conducted','base sensitivity scenario'}
@@ -97,7 +98,7 @@ def parse_grid(grid,kind):
  need(records,'Relatório sem linhas anuais.')
  years=sorted({r['ano'] for r in records});need(years==list(range(years[0],years[-1]+1)),'Horizonte descontínuo.')
  alts={'PROJETO'} if kind=='comparison' else {'BASE','PROJETO'}
- expected={(s,a,y) for s in lengths for a in alts for y in years}
+ expected={(s,a,y) for s,a in pairs(study,lengths,kind) for y in years}
  if kind in ('speed','ruc'):expected={(*k,c) for k in expected for c in CLASSES}
  need(keys==expected,'Relatório incompleto ou com alternativas inesperadas.')
  return {'kind':kind,'sensitivity':next(iter(sensitivity)),'study':study,'date':date,'lengths':lengths,'descriptions':descriptions,'years':years,'records':records,'discount':find_value(grid[:16],'Discount rate:')}
@@ -150,13 +151,14 @@ def compare(original,retified,discount=12,allow_old_suffix=False):
   agency=batch['agency']['records'];comp=batch['comparison']['records'];
   for y in years:
    for sec in ref['lengths']:
-    aa=[r for r in agency if r['ano']==y and r['secao']==sec];base=next(r for r in aa if r['alternativa']=='BASE');proj=next(r for r in aa if r['alternativa']=='PROJETO');c=next(r for r in comp if r['ano']==y and r['secao']==sec)
-    annual.append({'versao':label,'ano':y,'secao':sec,'capital':c['capital'],'voc_savings':c['voc_normal']+c['voc_generated'],'time_savings':c['time_normal']+c['time_generated'],'maintenance_savings':-c['recurrent']-c['special'],'outros_beneficios':c['nmt_normal']+c['nmt_generated']+c['accidents']+c['social'],'net':c['net'],'vpl_estimado':c['net']/(1+discount/100)**(y-years[0]),'voc_base':base['voc'],'voc_projeto':proj['voc'],'tempo_base':base['time'],'tempo_projeto':proj['time'],'capital_projeto':proj['capital']})
+    aa=[r for r in agency if r['ano']==y and r['secao']==sec];base=next((r for r in aa if r['alternativa']=='BASE'),None);proj=next(r for r in aa if r['alternativa']=='PROJETO');c=next(r for r in comp if r['ano']==y and r['secao']==sec)
+    annual.append({'versao':label,'ano':y,'secao':sec,'capital':c['capital'],'voc_savings':c['voc_normal']+c['voc_generated'],'time_savings':c['time_normal']+c['time_generated'],'maintenance_savings':-c['recurrent']-c['special'],'outros_beneficios':c['nmt_normal']+c['nmt_generated']+c['accidents']+c['social'],'net':c['net'],'vpl_estimado':c['net']/(1+discount/100)**(y-years[0]),'voc_base':base['voc'] if base is not None else 0.0,'voc_projeto':proj['voc'],'tempo_base':base['time'] if base is not None else 0.0,'tempo_projeto':proj['time'],'capital_projeto':proj['capital']})
  for sec in ['TOTAL',*ref['lengths']]:
   for metric in [*metrics,'outros_beneficios','voc_base','voc_projeto','tempo_base','tempo_projeto','capital_projeto']:
    a,b=[sumrows([r for r in annual if r['versao']==v and (sec=='TOTAL' or sec==r['secao'])],metric) for v in ('original','retificado')];bysec.append({'secao':sec,'indicador':metric,'original':a,'retificado':b,'delta':b-a})
  summary={r['indicador']:r for r in bysec if r['secao']=='TOTAL'}
  flags=[]
+ if len(pairs(ref['study'],ref['lengths']))!=2*len(ref['lengths']):flags.append('SC-156: seções novas exclusivas do PROJETO; BASE ausente nos registros detalhados. Zero apenas como contribuição contábil à soma de VOC/tempo da BASE, sem criar registros físicos.')
  if any(r['descriptions']!=ref['descriptions'] for batch in (original,retified) for r in batch.values()):flags.append('Descrições equivalentes após normalização específica do travessão 0x96/Unicode; IDs, extensões e chaves anuais conferidos.')
  from datetime import datetime
  try:
@@ -178,7 +180,7 @@ def compare(original,retified,discount=12,allow_old_suffix=False):
  if all(original[k].get('sha256')==retified[k].get('sha256') and original[k].get('sha256') for k in KINDS):flags.append('Os quatro arquivos dos lotes são idênticos.')
  if alias:flags.append('Sufixo terminal old no lote original aceito por confirmação explícita; demais metadados conferidos.')
  if all(math.isclose(r['original'],r['retificado'],rel_tol=1e-10,abs_tol=1e-8) for rr in matched.values() for r in rr):flags.append('Todos os resultados numéricos são idênticos na tolerância; confira a independência das execuções.')
- return {'study':new['study'],'study_names':{'original':ref['study'],'retificado':new['study']},'sensitivity':ref['sensitivity'],'versao_comparador':'1.7.8','dates':[ref['date'],new['date']],'years':years,'sections':ref['lengths'],'discount':discount,'annual':annual,'summary':bysec,'matched':matched,'flags':flags,'sources':{v:{k:{'sha256':r.get('sha256'),'date':r['date'],'arquivo':r.get('filename'),'discount_report':r['discount'],'sensitivity':r['sensitivity'],'descriptions':r['descriptions']} for k,r in batch.items()} for v,batch in [('original',original),('retificado',retified)]}}
+ return {'study':new['study'],'study_names':{'original':ref['study'],'retificado':new['study']},'sensitivity':ref['sensitivity'],'versao_comparador':'1.7.8.1','dates':[ref['date'],new['date']],'years':years,'sections':ref['lengths'],'discount':discount,'annual':annual,'summary':bysec,'matched':matched,'flags':flags,'sources':{v:{k:{'sha256':r.get('sha256'),'date':r['date'],'arquivo':r.get('filename'),'discount_report':r['discount'],'sensitivity':r['sensitivity'],'descriptions':r['descriptions']} for k,r in batch.items()} for v,batch in [('original',original),('retificado',retified)]}}
 
 def csv_bytes(rows):
  f=io.StringIO();w=csv.DictWriter(f,fieldnames=list(rows[0]),delimiter=';');w.writeheader();w.writerows(rows);return f.getvalue().encode('utf-8-sig')

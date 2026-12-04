@@ -4,6 +4,7 @@ reference match is mandatory and all such reconciliations are audited.
 """
 import math,re
 from itertools import product
+from sc156 import expected_pairs
 from results import norm, number, year, find_value, scenario_value, description_key, SENSITIVITY
 from core import sha
 
@@ -78,7 +79,7 @@ def parse_emissions_grid(grid,c):
             annual[y]=v;data[sec,alt,y]=v;rows.append(dict(ano=y,valor=v,linha_xls=start+i+1))
         need(set(annual)==set(c['years']),'Horizonte incompleto: '+tag)
         audit.append(dict(secao=sec,alternativa=alt,extensao_relatorio=rawlength,extensao_referencia_km=c['sections'][sec],tratamento_extensao=mode,coluna_ano=ycol+1,coluna_co2=col+1,unidade=unit,registros=rows))
-    need(seen==set(product(c['sections'],('BASE','PROJETO'))),'Seções/alternativas incompletas no relatório de emissões.')
+    need(seen==expected_pairs(c),'Seções/alternativas incompletas no relatório de emissões.')
     return data,dict(tipo='co2',unidade=next(iter(units)),estudo=study,data=date,cenario=c['sensitivity'],metodo='Emissions Summary: massa anual de CO2 por seção; cabeçalhos multilinha',registros=len(data),blocos=audit)
 
 def show_emissions(st,grid,c,f,raw):

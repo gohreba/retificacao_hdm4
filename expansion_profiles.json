@@ -274,7 +274,8 @@
     "header_cell": "B1",
     "measurement_received": "CT-00119/2022",
     "report_error": "Relatório incompleto ou com alternativas inesperadas.",
-    "schedule": []
+    "schedule": [],
+    "extra_fingerprint": "a90207573a29011c859a51dc261c3d5c7494255d95b28404b344bad1a77dea38"
   },
   "B2_SC-465": {
     "name": "SC-465 | Macieira – Arroio Trinta",

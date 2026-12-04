@@ -45,7 +45,11 @@ def safe_zip(raw):
  return z
 
 def check_study(c,code):
- name=norm(c['study']);known_alias=code=='B3_SC-305' and name in {norm('Restauração SC-350, S. L. Oeste - Campo Erê'),norm('Restauração SC-305, S. L. Oeste - Campo Erê')};require(known_alias or all(t in name for t in PROFILES[code][1]),'Nome/variante do estudo não corresponde ao projeto selecionado: '+c['study'])
+ name=norm(c['study']);
+ if code=='B2_SC-156':
+  from sc156 import is_study
+  require(is_study(c['study']),'Variante SC-156 com Mariópolis obrigatória.');return
+ known_alias=code=='B3_SC-305' and name in {norm('Restauração SC-350, S. L. Oeste - Campo Erê'),norm('Restauração SC-305, S. L. Oeste - Campo Erê')};require(known_alias or all(t in name for t in PROFILES[code][1]),'Nome/variante do estudo não corresponde ao projeto selecionado: '+c['study'])
  # SC-283 must not conflate the two projects. All others also verify road identifier when available.
  road=code.split('_')[1] if code.startswith(('B2_','B3_')) else code
  require(known_alias or norm(road) in name or (code=='B2_SC-150_SC-390' and 'sc-390' in name),'Rodovia do estudo não corresponde ao cadastro.')
@@ -91,7 +95,10 @@ def traffic_data(raw,c,code,planned=False):
   y=int(r['ano']);k=(s,r['classe'].strip().upper(),y)
   require(s in c['sections'] and k[1] in CLASSES,'Seção ou classe do tráfego incompatível: '+str(k))
   require(k not in result,'Tráfego duplicado: '+str(k))
-  result[k]={alt:finite(r['vmd_'+alt.lower()]) for alt in ('BASE','PROJETO')}
+  from sc156 import expected_pairs
+  allowed={alt for sec,alt in expected_pairs(c) if sec==s}
+  require(all(not str(r.get('vmd_'+alt.lower(),'')).strip() for alt in {'BASE','PROJETO'}-allowed),'Seção inexistente na alternativa deve ficar vazia.')
+  result[k]={alt:finite(r['vmd_'+alt.lower()]) for alt in allowed}
   require(min(result[k].values())>=0,'VMD negativo.')
  return result
 

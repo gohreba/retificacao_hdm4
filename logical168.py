@@ -11,7 +11,7 @@ from report_inputs import guided,aggregate
 from iri_reports import show_iri
 from logical170 import export_integrated, current_rows
 from comparison_audit import comparison_id,provenance,session_key,complement_differences,ComplementMismatch,require_active_reference
-VERSION='1.7.8'
+VERSION='1.7.8.1'
 PAVING={'B2_SC-465','B2_SC-156','B3_SC-492'}
 VALIDATED={'SC-110':33.39,'SC-283':25.24}
 UNITS={'volume':'Veículos','los':'Classe','iri':'m/km','cost':'R$/veíc','speed':'km/h','time':'min','cargo':'%','maintenance':'R$/veículo'}
@@ -49,6 +49,9 @@ def check_complement(c,r,code):
  return {'study':r['study'],'dates':[None,r['date']],'years':r['years'],'sections':r['lengths'],'descriptions':r['descriptions'],'sensitivity':r['sensitivity'],'diagnostico_periodo_comum':diagnostic}
 
 def default_scope(code,sections):
+ if code=='B2_SC-156':
+  from sc156 import TARGETS
+  return list(TARGETS) if set(TARGETS)<=set(sections) else []
  if code=='B3_SC-492':return ['S1',"S1'"] if {'S1',"S1'"}<=set(sections) else []
  return list(sections)
 
@@ -164,6 +167,9 @@ def show_logical(st,scope='standalone11',contract=None,code=None,template=None,m
   cid=comparison_id(c);token=key+'_'+cid
   require_active_reference(c,load_package(active) if active else None)
   if not active:st.warning('Comparação por ZIP, sem comparação ativa da aba 10 nesta tela. Confira a identificação dos relatórios abaixo.')
+  if code=='B2_SC-156':
+   from sc156 import validate_retified_capital
+   validate_retified_capital(c)
   st.write('Estudo:',c['study'],'| horizonte:',c['years'][0],c['years'][-1]);st.caption('Identificador da comparação: '+cid)
   with st.expander('Relatórios de referência da aba 11 (SHA-256)',expanded=False):st.dataframe(provenance(c),hide_index=True,use_container_width=True)
   st.dataframe(base_checks(c),hide_index=True)
@@ -184,6 +190,10 @@ def show_logical(st,scope='standalone11',contract=None,code=None,template=None,m
    if f:
     try:t=traffic_data(f.getvalue(),c,code,planned);src=typ+' | '+f.name+' | '+sha(f.getvalue())
     except (ValueError,KeyError) as e:st.warning('Tráfego pendente: '+str(e)+' Selecione Relatório XLS AADT efetivo para continuar.')
+  if t is not None and code=='B2_SC-156':
+   from sc156 import verify_opening
+   try:verify_opening(t)
+   except ValueError as e:st.error(str(e));t=None
   if t is not None:
    try:st.dataframe([traffic_cost_check({**c,'sections':{s:c['sections'][s] for s in ss}},t,'PROJETO',2027)],hide_index=True)
    except (ValueError,KeyError) as e:st.warning(str(e))
@@ -221,7 +231,11 @@ def show_logical(st,scope='standalone11',contract=None,code=None,template=None,m
     report=parse_xls(f.getvalue(),'agency');reference=c['sources']['retificado']['agency'];st.dataframe([{'origem':'Referência aba 10','arquivo':reference.get('arquivo'),'sha256':reference['sha256'],'horizonte':str(c['years'][0])+'–'+str(c['years'][-1])},{'origem':'Arquivo carregado','arquivo':f.name,'sha256':sha(f.getvalue()),'horizonte':str(report['years'][0])+'–'+str(report['years'][-1])}],hide_index=True);cc=check_complement(c,report,code);require(b<=cc['years'][-1],'Horizonte complementar insuficiente.');st.success(f"Período comum compatível: {cc['diagnostico_periodo_comum']['comparados']} valores conferidos.");emission_reference={**cc,'custos_sha256':sha(f.getvalue()),'custos_arquivo':f.name};x=guided(st,cc,'aadt',token+'_maadt_'+sha(f.getvalue()))
     if not x:maintenance_reason='AADT da execução correspondente ausente.'
     if x:
-     tt,tm=x;maint,annual=maintenance_actual(report,tt,ss,a,b);mmeta={'custos_sha256':sha(f.getvalue()),'custos_arquivo':f.name,'trafego':tm,'data':report['date'],'periodo':[a,b],'referencia_sha256':reference['sha256'],'diagnostico_periodo_comum':cc['diagnostico_periodo_comum']};st.dataframe(annual,hide_index=True);st.metric('Manutenção por passagem equivalente',f'R$ {maint:.5f}')
+     tt,tm=x
+     if code=='B2_SC-156':
+      from sc156 import verify_opening
+      verify_opening(tt)
+     maint,annual=maintenance_actual(report,tt,ss,a,b);mmeta={'custos_sha256':sha(f.getvalue()),'custos_arquivo':f.name,'trafego':tm,'data':report['date'],'periodo':[a,b],'referencia_sha256':reference['sha256'],'diagnostico_periodo_comum':cc['diagnostico_periodo_comum']};st.dataframe(annual,hide_index=True);st.metric('Manutenção por passagem equivalente',f'R$ {maint:.5f}')
    except ComplementMismatch as e:
     maintenance_reason=str(e);st.warning('Manutenção pendente: '+str(e));d=e.diagnostic;mdiag={'referencia_sha256':reference['sha256'],'complementar_sha256':sha(f.getvalue()),'complementar_arquivo':f.name,**d};st.dataframe(d['linhas'],hide_index=True,use_container_width=True);st.download_button('Baixar diagnóstico completo das divergências (.csv)',csv_out(d['linhas']),file_name=f'aba11_{code}_divergencias_periodo_comum.csv',key=token+'_diff_'+sha(f.getvalue()));st.caption('Valores em R$; tolerância preservada: R$ 2 ou relativa de 1e-6. Confira o ZIP de referência, Work Standards e a execução retificada. Não foi calculada manutenção com estes custos.')
    except Exception as e:maintenance_reason=str(e);st.warning('Manutenção pendente: '+str(e))
@@ -287,6 +301,6 @@ def show_logical(st,scope='standalone11',contract=None,code=None,template=None,m
     allzip=io.BytesIO()
     with zipfile.ZipFile(allzip,'w',zipfile.ZIP_DEFLATED) as z:
      z.writestr(name,st.session_state[sessionkey]);z.writestr('auditoria_projetos_sessao.json',json.dumps(st.session_state.get(sessionkey+'_audits',{}),ensure_ascii=False,indent=2))
-    st.download_button('Baixar consolidado do contrato + auditorias da sessão',allzip.getvalue(),file_name=f"aba11_{contract.replace(chr(32),chr(95))}_consolidado_v178.zip",key=token+'_allzip')
+    st.download_button('Baixar consolidado do contrato + auditorias da sessão',allzip.getvalue(),file_name=f"aba11_{contract.replace(chr(32),chr(95))}_consolidado_v1781.zip",key=token+'_allzip')
    st.download_button('Baixar Excel atualizado (.xlsx)',result,file_name=name,key=token+'_dl');st.download_button('Baixar Excel + memória de cálculo (.zip)',out.getvalue(),file_name=f'aba11_{code}_v178_Quadro_Logico_PRELIMINAR.zip',key=token+'_zip')
  except Exception as e:st.error('Quadro Lógico: '+str(e))

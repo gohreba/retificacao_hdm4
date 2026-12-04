@@ -9,10 +9,12 @@ import java.math.*;
 class MdbWriter {
  static final Map<String,Set<String>> FIELDS=Map.of(
  "Project",Set.of("END_YEAR"),
+ "NewSectionDef",Set.of("DURATION","FIN_COST","ECON_COST","YEAR1COST","YEAR2COST","YEAR3COST","YEAR4COST","YEAR5COST"),
  "Improves",Set.of("DURATION","FIN_COST","ECON_COST","COSTST_0","COSTST_1","COSTST_2","COSTST_3","COSTST_4"),
  "Prj_divPeriods",Set.of("START_YEAR","DESC"),"Prj_sectPeriodsDiv",Set.of("NEW_AADT","GROWTHTYPE"),"Prj_sectPeriodsDivVals",Set.of("COMP","GROWTH"),"Prj_sectOptMaint",Set.of("EFF_YEAR"));
  static final Map<String,Set<String>> KEYS=Map.of(
  "Project",Set.of("NAME"),
+ "NewSectionDef",Set.of("NEWSECT_ID"),
  "Improves",Set.of("IMPSTD_ID"),"Prj_divPeriods",Set.of("ANALYSISID","ALTTIVE_ID","DIVPD_ID"),
  "Prj_sectPeriodsDiv",Set.of("ANALYSISID","ALTTIVE_ID","SEC_ID","DIVPD_ID"),
  "Prj_sectPeriodsDivVals",Set.of("ANALYSISID","ALTTIVE_ID","SEC_ID","DIVPD_ID","VEH_ID"),"Prj_sectOptMaint",Set.of("ANALYSISID","ALTTIVE_ID","SEC_ID","MAINTIT_ID"));
@@ -56,8 +58,9 @@ class MdbWriter {
     String field=a[3+2*k],old=a[4+2*k],value=a[5+2*k];
     if(!KEYS.containsKey(table)||!KEYS.get(table).equals(key.keySet()))throw new IllegalArgumentException("Tabela/chave não autorizada");
     if(table.equals("Project"))authorizeProjectHorizon(action,key,field,old,value,operations);
+    if(table.equals("NewSectionDef")&&(!action.equals("UPDATE")||!Set.of("1","2").contains(key.get("NEWSECT_ID"))))throw new IllegalArgumentException("NewSectionDef: somente atualização dos dois padrões inspecionados");
     if(action.equals("INSERT")){
-     if(table.equals("Improves")||table.equals("Prj_sectOptMaint")||!"1".equals(key.get("ALTTIVE_ID"))||!Set.of("1","2").contains(key.get("DIVPD_ID")))throw new IllegalArgumentException("Inserção não autorizada");
+     if(table.equals("Improves")||table.equals("NewSectionDef")||table.equals("Prj_sectOptMaint")||!"1".equals(key.get("ALTTIVE_ID"))||!Set.of("1","2").contains(key.get("DIVPD_ID")))throw new IllegalArgumentException("Inserção não autorizada");
      Table t=db.getTable(table);if(t==null)throw new IllegalStateException("Tabela ausente");
      for(Row r:t)if(matches(r,key))throw new IllegalStateException("Chave já existe");
      int pos=6+2*k;int n=Integer.parseInt(a[pos++]);if(a.length!=pos+2*n||n!=t.getColumns().size())throw new IllegalArgumentException("Colunas de inserção inválidas");
@@ -71,7 +74,7 @@ class MdbWriter {
     }
     if(a.length!=6+2*k)throw new IllegalArgumentException("Plano inválido");
     if(action.equals("UPDATE")){if(!FIELDS.get(table).contains(field))throw new IllegalArgumentException("Campo não autorizado");if(Set.of("DESC","GROWTH","GROWTHTYPE","EFF_YEAR").contains(field)&&!"1".equals(key.get("ALTTIVE_ID")))throw new IllegalArgumentException("Campo novo só autorizado no Projeto");}
-    else if(!action.equals("DELETE")||table.equals("Improves")||table.equals("Prj_sectOptMaint")||!key.get("ALTTIVE_ID").equals("0"))throw new IllegalArgumentException("Exclusão não autorizada");
+    else if(!action.equals("DELETE")||table.equals("Improves")||table.equals("NewSectionDef")||table.equals("Prj_sectOptMaint")||!key.get("ALTTIVE_ID").equals("0"))throw new IllegalArgumentException("Exclusão não autorizada");
     Table t=db.getTable(table);if(t==null)throw new IllegalStateException("Tabela ausente");
     if(table.equals("Project")&&t.getRowCount()!=1)throw new IllegalStateException("MDB deve conter um único Project");
     int count=0;for(Row r:t)if(matches(r,key))count++;
