@@ -107,3 +107,10 @@ As versões anteriores já haviam sido testadas com as tabelas CSV e valores cac
 - Autoriza exclusivamente uma operação UPDATE de Project.END_YEAR por NAME, para ampliação até 2036 ou 2046, sem misturar outras operações. Exige uma única linha na tabela Project, valor anterior correspondente e releitura integral da cópia.
 - Confere nome e horizonte do MDB com o estudo da aba 10; em caso de falha, mantém a aba 11 utilizável e orienta ajuste manual em workspace isolado.
 - Nenhuma alteração nas equações ou nos Quadros Lógicos da v1.7.0.
+
+## v1.7.2 — AADT automático e manutenção pós-obra
+- Relatório Traffic → MT AADT (by Vehicle): reconhece automaticamente o título, o estudo, a data, o cenário, as alternativas e as categorias pelo cabeçalho (a ordem pode variar). Associa as descrições das seções ao relatório de referência (custos complementares ou aba 10); não depende de Sect ID/Length presentes no próprio AADT. Se presentes, confere-os. Valida cobertura de todos os anos/seções/alternativas, sem duplicidades.
+- Lê as três linhas anuais Normal (& Diverted), Generated e Total traffic, usa exclusivamente a terceira e verifica as somas por categoria e por linha, com tolerância de arredondamento a duas casas. Dispensa escolha manual das colunas e confirmação para este formato reconhecido. Outros layouts mantêm a importação guiada e as proteções existentes.
+- Na aba 11 use o XLS de custos complementares e o XLS MT AADT da mesma execução. O AADT complementar não substitui o ZIP da aba 07 no bloco de indicadores do horizonte econômico.
+- Validação Pomerode, execução 04-12-2026, 2022–2036: custos conciliados com a comparação anterior no período comum. Manutenção PROJETO 2027–2036 = R$ 633.564,80; 24.024.942,765 passagens equivalentes (365 dias/ano); indicador = R$ 0,0263711263 por passagem. Os arquivos reais foram lidos por extração dos registros BIFF do fluxo BOOK; teste via xlrd/Streamlit publicado ainda necessário. Nenhuma alteração no método de manutenção, no gravador MDB ou no layout institucional.
+- 137 testes automatizados aprovados (127 anteriores e 10 novos). Não distribui os relatórios reais de entrada no pacote de código.

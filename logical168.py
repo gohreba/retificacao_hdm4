@@ -10,7 +10,7 @@ from results import parse_xls,description_key
 from report_inputs import guided,aggregate
 from iri_reports import show_iri
 from logical170 import export_integrated, current_rows
-VERSION='1.7.1'
+VERSION='1.7.2'
 PAVING={'B2_SC-465','B2_SC-156','B3_SC-350','B3_SC-492'}
 VALIDATED={'SC-110':33.39,'SC-283':25.24}
 UNITS={'volume':'Veículos','los':'Classe','iri':'m/km','cost':'R$/veíc','speed':'km/h','time':'min','cargo':'%','maintenance':'R$/veículo'}
@@ -40,13 +40,15 @@ def maintenance_actual(report,t,sections,a,b,days_mode='365'):
 def check_complement(c,r,code):
  check_study(r,code);require(norm(r['study'])==norm(c['study']),'Estudo complementar diferente da aba 10.');require(r['sensitivity']==c.get('sensitivity'),'Cenário complementar diferente.')
  require(r['lengths'].keys()==c['sections'].keys() and all(math.isclose(v,c['sections'][k],abs_tol=1e-6) for k,v in r['lengths'].items()),'Rede complementar diferente.')
+ expected_desc=c.get('sources',{}).get('retificado',{}).get('agency',{}).get('descriptions',{})
+ if expected_desc:require(set(expected_desc)==set(r['descriptions']) and all(description_key(expected_desc[k])==description_key(v) for k,v in r['descriptions'].items()),'Descrições das seções complementares diferentes da aba 10.')
  require(r['years'][0]==c['years'][0],'Ano inicial alterado.');require(set(c['years'])<=set(r['years']),'Simulação complementar não cobre horizonte original.')
  old={(x['secao'],x['alternativa'],x['ano'],x['indicador']):x['retificado'] for x in c['matched']['agency']};
  for x in r['records']:
   if x['ano'] not in c['years']:continue
   for m in ('capital','recurrent','special','voc','time'):
    require(math.isclose(x[m],old[x['secao'],x['alternativa'],x['ano'],m],rel_tol=1e-6,abs_tol=2),'Simulação complementar diverge no período comum: '+str((x['secao'],x['alternativa'],x['ano'],m)))
- return {'study':r['study'],'dates':[None,r['date']],'years':r['years'],'sections':r['lengths'],'sensitivity':r['sensitivity']}
+ return {'study':r['study'],'dates':[None,r['date']],'years':r['years'],'sections':r['lengths'],'descriptions':r['descriptions'],'sensitivity':r['sensitivity']}
 
 def make_rows(c,code,t=None,traffic_source='',iri=None,los=None,maint=None,days='365',sections=None):
  rows=[];ss=sections or list(c['sections']);require(ss and set(ss)<=set(c['sections']),'Escopo inválido.')
@@ -233,6 +235,6 @@ def show_logical(st,scope='standalone11',contract=None,code=None,template=None):
     allzip=io.BytesIO()
     with zipfile.ZipFile(allzip,'w',zipfile.ZIP_DEFLATED) as z:
      z.writestr(name,st.session_state[sessionkey]);z.writestr('auditoria_projetos_sessao.json',json.dumps(st.session_state.get(sessionkey+'_audits',{}),ensure_ascii=False,indent=2))
-    st.download_button('Baixar consolidado do contrato + auditorias da sessão',allzip.getvalue(),file_name=f"aba11_{contract.replace(chr(32),chr(95))}_consolidado_v171.zip",key=token+'_allzip')
-   st.download_button('Baixar Excel atualizado (.xlsx)',result,file_name=name,key=token+'_dl');st.download_button('Baixar Excel + memória de cálculo (.zip)',out.getvalue(),file_name=f'aba11_{code}_v171_Quadro_Logico_PRELIMINAR.zip',key=token+'_zip')
+    st.download_button('Baixar consolidado do contrato + auditorias da sessão',allzip.getvalue(),file_name=f"aba11_{contract.replace(chr(32),chr(95))}_consolidado_v172.zip",key=token+'_allzip')
+   st.download_button('Baixar Excel atualizado (.xlsx)',result,file_name=name,key=token+'_dl');st.download_button('Baixar Excel + memória de cálculo (.zip)',out.getvalue(),file_name=f'aba11_{code}_v172_Quadro_Logico_PRELIMINAR.zip',key=token+'_zip')
  except Exception as e:st.error('Quadro Lógico: '+str(e))
