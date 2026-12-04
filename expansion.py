@@ -1,4 +1,4 @@
-"""Perfis de expansão v1.7.2, baseados nos seis pares de inspeção recebidos.
+"""Perfis de expansão v1.7.3, baseados nos seis pares de inspeção recebidos.
 Planejamento condicionado; nenhuma inferência de custo de obra a partir de consultoria.
 """
 from pathlib import Path
@@ -53,6 +53,17 @@ def check_schedule(code,report,schedule):
  need(set(report['lengths'])==set(p['lengths']) and all(abs(report['lengths'][k]-p['lengths'][k])<.011 for k in p['lengths']),'Seções/extensões divergentes; confira relatório e variante.')
  for r in schedule:
   if r['secao'] in p['targets']:need(r['inicio_capital'] is not None and r['inicio_capital']<=2026,'Sem início de capital válido para '+r['secao'])
+
+def normal_traffic_diagnostic(dbs):
+ """Read-only inventory; do not infer correspondence between different MDB ID domains."""
+ sections=[{'secao':r.get('SECT_ID'),'descricao':r.get('SECT_NAME'),'extensao_km':r.get('LENGTH'),'ano_base':r.get('AADT_YEAR'),'MT_AADT_cadastrado':r.get('MT_AADT')} for r in rows(dbs['rede'],'SECTIONS')]
+ groups={}
+ for r in rows(dbs['rede'],'TRAFFIC'):
+  if str(r.get('VEH_CAT'))!='0':continue
+  k=(str(r.get('SEC_ID')),str(r.get('YEAR_IDX')),str(r.get('YEAR')))
+  g=groups.setdefault(k,{'SEC_ID_TRAFFIC':k[0],'YEAR_IDX':k[1],'ano':k[2],'AADT_classificado_total':0.0})
+  v=float(r['AADT']);col='VEH_ID_'+str(r['VEH_ID']);g[col]=g.get(col,0.0)+v;g['AADT_classificado_total']+=v
+ return {'sections':sections,'traffic':list(groups.values())}
 
 def traffic_plan(code,dbs,annual_confirmed=False):
  p=PROFILES[code];checked_dbs(code,dbs);pj=dbs['projeto'];per=rows(pj,'Prj_divPeriods');div=rows(pj,'Prj_sectPeriodsDiv');val=rows(pj,'Prj_sectPeriodsDivVals');ops=[];details=[];series=[]

@@ -10,7 +10,7 @@ from results import parse_xls,description_key
 from report_inputs import guided,aggregate
 from iri_reports import show_iri
 from logical170 import export_integrated, current_rows
-VERSION='1.7.2'
+VERSION='1.7.3'
 PAVING={'B2_SC-465','B2_SC-156','B3_SC-350','B3_SC-492'}
 VALIDATED={'SC-110':33.39,'SC-283':25.24}
 UNITS={'volume':'Veículos','los':'Classe','iri':'m/km','cost':'R$/veíc','speed':'km/h','time':'min','cargo':'%','maintenance':'R$/veículo'}
@@ -235,6 +235,6 @@ def show_logical(st,scope='standalone11',contract=None,code=None,template=None):
     allzip=io.BytesIO()
     with zipfile.ZipFile(allzip,'w',zipfile.ZIP_DEFLATED) as z:
      z.writestr(name,st.session_state[sessionkey]);z.writestr('auditoria_projetos_sessao.json',json.dumps(st.session_state.get(sessionkey+'_audits',{}),ensure_ascii=False,indent=2))
-    st.download_button('Baixar consolidado do contrato + auditorias da sessão',allzip.getvalue(),file_name=f"aba11_{contract.replace(chr(32),chr(95))}_consolidado_v172.zip",key=token+'_allzip')
-   st.download_button('Baixar Excel atualizado (.xlsx)',result,file_name=name,key=token+'_dl');st.download_button('Baixar Excel + memória de cálculo (.zip)',out.getvalue(),file_name=f'aba11_{code}_v172_Quadro_Logico_PRELIMINAR.zip',key=token+'_zip')
+    st.download_button('Baixar consolidado do contrato + auditorias da sessão',allzip.getvalue(),file_name=f"aba11_{contract.replace(chr(32),chr(95))}_consolidado_v173.zip",key=token+'_allzip')
+   st.download_button('Baixar Excel atualizado (.xlsx)',result,file_name=name,key=token+'_dl');st.download_button('Baixar Excel + memória de cálculo (.zip)',out.getvalue(),file_name=f'aba11_{code}_v173_Quadro_Logico_PRELIMINAR.zip',key=token+'_zip')
  except Exception as e:st.error('Quadro Lógico: '+str(e))

@@ -1,4 +1,4 @@
-"""Institutional logical framework, v1.7.2. Preserve original XLSX parts and historical data.
+"""Institutional logical framework, v1.7.3. Preserve original XLSX parts and historical data.
 The original 2026-like column in older B2/B3 is not relabelled as 2026 without a dated header.
 """
 import io,re,zipfile,copy,posixpath,math
