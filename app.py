@@ -7,7 +7,7 @@ from traffic import MODES, SHARED_MODES, prepare_traffic, load_budget_package, e
 from improvements import show_improvements
 from mdb_writer import VERSION, show_writer
 from results import show_results
-from dashboard import VERSION as APP_VERSION
+APP_VERSION = "1.7.7"  # Comparação e indicadores; schema orçamentário preservado.
 from catalog import CATALOG
 from onboarding import show_onboarding, original_schedule
 from workspace_ui import show_workspace, TAB_LABELS, attach_schedule_report
@@ -38,7 +38,7 @@ data=ctx['data'];selection=ctx['selection'];uploads=ctx['uploads'];pdf=ctx['pdf'
 if not (ctx['confirmed'] and all(k in ctx['blobs'] for k in ('projeto','rede','planilha','medicao'))):
  for tab in tabs[:9]:
   with tab:st.info('Complete e confirme os insumos originais no painel de identificação acima.')
- with t10:show_results(st,'tab10')
+ with t10:show_results(st,'tab10_'+code,code)
  with t11:show_logical(st,'tab11',contract,code,ql.getvalue() if ql else None)
  st.stop()
 try:
@@ -151,7 +151,7 @@ with t9:
  show_writer(st,data,p,m,code,uploads,scopekey,standards=(ctx['names']['padroes'],ctx['blobs']['padroes']) if 'padroes' in ctx['blobs'] else None)
 
 with t10:
- show_results(st,"tab10")
+ show_results(st,"tab10_"+code,code)
 
 with t11:
  show_logical(st,"tab11",contract,code,ql.getvalue() if ql else None)

@@ -1,3 +1,32 @@
+# HDM-4 | Retificação de Estudos — v1.7.7
+
+## v1.7.7 — Integridade das comparações e Quadros Lógicos
+
+- Aba 10: identificação por SHA-256 dos oito arquivos, identificador determinístico do conteúdo comparado (incluindo dados e metadados), ZIP estável entre reexecuções, verificação do identificador na reabertura. ZIPs anteriores continuam aceitos mediante as validações existentes; não são autenticados por assinatura digital.
+- Aba 11: nova seleção “Usar comparação ativa da aba 10” por projeto, ou importação explícita do ZIP. Quando a comparação ativa estiver disponível, impede um ZIP diferente. Quando a aba 10 estiver incompleta ou inválida, a referência ativa é removida; a importação explícita permanece disponível com aviso. O modo independente usa ZIP explicitamente. Os estados dos indicadores ficam vinculados ao identificador da comparação, não aos metadados temporais do ZIP. Fontes e identificadores registrados na auditoria.
+- Simulação complementar: compara todas as chaves do período comum (seção, alternativa, ano e cinco categorias de custo: capital, recorrente, especial, VOC e tempo). Exibe quantidade comparada e divergente, valores retificado/complementar, diferença com sinal, magnitude e percentual (indefinido para referência zero), exportação CSV e hashes. Mantém tolerância anterior `math.isclose(rel_tol=1e-6, abs_tol=2)` em R$ e bloqueio de manutenção em divergências. Não descarta divergências da BASE nem permite forçar a aprovação. A extensão do horizonte não substitui a simulação econômica principal.
+- Comparador: alerta quando todos os valores dos quatro relatórios coincidem, mesmo com arquivos binários distintos; isso é indício a investigar, não comprovação de que as execuções sejam iguais. Sufixo terminal `old` no lote original somente é aceito mediante confirmação explícita, desde que o restante do nome corresponda e as demais validações passem. Nomes efetivos dos dois estudos registrados; não altera seções, variantes, datas ou resultados. Diagnóstico de descrição/extensão divergente informa seção, alternativa e valores.
+- Aba 11: padrão de 10 anos para a SC-305 (restauração); 20 anos para SC-492, SC-465 e SC-156 (pavimentação), demais restaurações 10 anos. Mantém seleção manual. Somente oferece MDB complementar quando o horizonte não cobre o período pós-obra. Quando suficiente, solicita custos anuais da própria execução retificada. Para Capinzal, 2035 → 2036 permanece necessário.
+- Tráfego: AADT efetivo é fonte padrão recomendada. ZIP da aba 07 sem CSV anual recebe mensagem explicativa, sem bloquear os outros indicadores. Não inventa série de tráfego. Diagnóstico de VOC usa a extensão/seções selecionadas.
+- Escopo: para Romelândia, pré-seleciona apenas S1/S1' se ambas estiverem presentes; a conferência física continua obrigatória. Exibe extensão do escopo. Não habilita automaticamente novas seções da SC-156.
+- IRI: para os perfis de pavimentação, admite série betuminosa parcial sem estimar dados ausentes; exige IRI PROJETO After works de 2027, em m/km, para cada seção selecionada. Mantém validação de estudo, data, cenário, descrição e extensão; nas restaurações mantém exigência de série completa. Preserva informação de série parcial na memória. Seções externas ao escopo não precisam ter série IRI completa.
+- Preserva o fluxo de 11 abas, o motor de retificação e os schemas de orçamento/MDB das versões 1.7.6/1.7.6.1. Não altera equações de engenharia, fatores monetários, planos de gravação, dados originais nem o critério de cronograma. A pergunta de manutenção independente de 2026 e a validação temporal de Arvoredo permanecem como anteriormente. A configuração dinâmica geral de perfis e o cálculo externo do nível de serviço continuam pendentes.
+
+### Implantação e teste operacional
+
+1. Substituir todos os arquivos do repositório por este pacote e reiniciar o aplicativo. Confirmar `v1.7.7` no cabeçalho.
+2. Em Capinzal, aba 10: carregar os quatro XLS originais e quatro retificados da execução atual, incluindo o relatório retificado de custos anuais até 2035. Não reabrir uma comparação antiga. Conferir o identificador, baixar o ZIP atualizado.
+3. Aba 11: selecionar a comparação ativa, conferir as seções da obra, AADT efetivo da execução retificada e período de 10 anos. Carregar o relatório complementar até 2036 e AADT da mesma execução complementar. Se houver divergência, baixar CSV e conferir fontes; não desabilitar a validação.
+4. Não é necessário regenerar MDBs se os relatórios existentes forem válidos e coerentes. Exportar o Excel e a memória ao terminar.
+
+### Validação realizada nesta entrega
+
+184 testes automatizados aprovados (170 regressões e 14 novos), com os pacotes privados disponíveis fora do ZIP. O teste de Capinzal usou os 1.300 valores de custos da comparação real arquivada e uma extensão sintética, além de diferenças introduzidas deliberadamente. Testados também ZIPs determinísticos, rejeição de referência desatualizada, identidade numérica, nomes, IRI parcial, escopo e períodos. Não foi possível reinstalar `xlrd`/Streamlit (dependências ausentes e rede indisponível); os dois XLS binários recentes não foram relidos pelo leitor de produção nesta entrega. A execução na interface publicada, a leitura real dos XLS e o relatório real de IRI parcial de Romelândia ainda exigem validação operacional. Não houve nova simulação HDM-4 nem gravação de MDB nesta atualização. Não distribuir insumos privados com o código.
+
+---
+
+## Histórico preservado das versões anteriores
+
 # HDM-4 | Retificação de Estudos — v1.6.8
 
 ## Alterações desta versão
@@ -143,3 +172,9 @@ As versões anteriores já haviam sido testadas com as tabelas CSV e valores cac
 - O leitor SICOP apresenta separadamente execução física e financeira quando disponíveis. Reconhece a observação explícita 'obra finalizada' ou 'obra concluída', sem convertê-la em MEDIÇÃO FINAL. Os controles de identidade contratual e extensão permanecem; divergências reais de escopo/contrato não são resolvidas por rateio.
 - SC-492: teste com PDF real da medição 051 e cache da planilha original. Se (e somente se) confirmada a incorporação de RR, EAI, AMP e AB à Pavimentação, expandir o grupo 2, manter C7 e incluir C18, C19, C20 e C21. Preferir valores discriminados; o rateio proporcional é um cenário preliminar: Pavimentação R$ 11.240.019,91; RR R$ 189.611,53; EAI R$ 394.945,71; AMP R$ 3.210.744,55; AB R$ 2.976.727,01; total do grupo R$ 18.012.048,71. Total da medição R$ 44.273.061,34; custo financeiro da obra atualizado R$ 58.835.934,96; supervisão original atualizada provisória R$ 3.557.179,00; global econômico R$ 49.914.491,17. Esses valores não representam aprovação do mapeamento, nem encerramento financeiro. A execução física reportada é 100%, a financeira 91,51%; a observação é 'obra finalizada'.
 - Validação local: 167 testes unittest aprovados (153 anteriores + 14 novos), incluindo testes com a medição real SC-492 e a planilha em cache, interface simulada, exportação XLSX real do BNDES 1 em cenário de grupos agregados, e reabertura/verificação do ZIP. Não foi possível testar a exportação sobre o XLSX binário original da SC-492 (não disponível neste ambiente), o Streamlit publicado ou a execução HDM-4/Jackcess. Não houve alteração de metodologias de tráfego, Improvements, comparação ou Quadros Lógicos. A normalização de sufixos de relatórios e demais melhorias da versão 1.7.7 continuam planejadas. A inclusão de projetos sem perfil validado permanece fora do escopo desta versão.
+
+## v1.7.6.1 — Hotfix de estabilidade da aba 09
+- A geração do ZIP da aba 06 agora utiliza metadados ZIP determinísticos. Antes, a data/hora automática de `writestr` modificava o SHA-256 do pacote durante cada reexecução Streamlit, alterando a chave dos controles e do resultado da aba 09 nos perfis de expansão.
+- Mantém o hash integral do pacote no plano de gravação: alterações reais de conteúdo continuam invalidando a autorização e as saídas anteriores. O timestamp fixo é apenas metadado do contêiner ZIP, não a data da medição ou da execução.
+- Nenhuma alteração em critérios de orçamento, tráfego, cronograma, gravação MDB ou schemas de leitura dos pacotes v1.7.6. Os demais módulos mantêm suas versões de schema.
+- Alternativa na v1.7.6: baixar ZIP da aba 06 e selecionar Carregar pacote ZIP da aba 06 na aba 07; confirmar novamente o plano antes da gravação.

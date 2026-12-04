@@ -10,6 +10,17 @@ def csv_bytes(rows):
  if not rows:return b''
  buf=io.StringIO();w=csv.DictWriter(buf,fieldnames=list(rows[0]),delimiter=';');w.writeheader();w.writerows(rows);return buf.getvalue().encode('utf-8-sig')
 
+def make_budget_package(name, result, audit, mapped):
+ # Stable ZIP bytes across Streamlit reruns. ZIP metadata is not the execution date;
+ # provenance (measurement date and SHA-256) remains in the audit JSON.
+ out=io.BytesIO()
+ with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
+  for filename,data in ((name,result),('auditoria_orcamento.json',json.dumps(audit,ensure_ascii=False,indent=2)),('grupos_retificados.csv',csv_bytes(mapped))):
+   entry=zipfile.ZipInfo(filename,date_time=(1980,1,1,0,0,0))
+   entry.compress_type=zipfile.ZIP_DEFLATED
+   z.writestr(entry,data)
+ return out.getvalue()
+
 def show_budget_diagnostic(st,p,m,code,blockers=()):
  st.subheader('Diagnóstico do orçamento')
  if blockers:
@@ -120,11 +131,9 @@ def show_budget_retification(st,p,m,code,original,key=None,blockers=()):
    name=f'{code}_Dados_de_Projeto_HDM_Orcamento_{suffix}.xlsx'
    st.success('Cópia gerada e totais conciliados. Abra no Excel, confira as fórmulas e salve após o recálculo.')
    st.download_button('Baixar planilha de orçamento retificada (.xlsx)',result,file_name="aba6_"+name,mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',key='xlsx_'+scopekey)
-   package=io.BytesIO()
-   with zipfile.ZipFile(package,'w',zipfile.ZIP_DEFLATED) as output:
-    output.writestr(name,result);output.writestr('auditoria_orcamento.json',json.dumps(audit,ensure_ascii=False,indent=2));output.writestr('grupos_retificados.csv',csv_bytes(mapped))
-   st.download_button('Baixar pacote de retificação do orçamento (.zip)',package.getvalue(),file_name=f'aba6_{code}_orcamento_{suffix}.zip',mime='application/zip',key='package_'+scopekey)
-   return result,audit,csv_bytes(mapped),package.getvalue()
+   package=make_budget_package(name,result,audit,mapped)
+   st.download_button('Baixar pacote de retificação do orçamento (.zip)',package,file_name=f'aba6_{code}_orcamento_{suffix}.zip',mime='application/zip',key='package_'+scopekey)
+   return result,audit,csv_bytes(mapped),package
   else:st.info('A exportação exige as quatro confirmações. A supervisão informada manualmente permanece sujeita à comprovação documental.')
  except Exception as e:st.error('Não foi possível preparar/exportar o orçamento: '+str(e))
 

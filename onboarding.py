@@ -254,7 +254,7 @@ def show_onboarding(st,contract,code,ctx,tabs):
     saved=st.session_state.get('_b2_output')
     if saved and saved[0]==opkey:st.success('Cópias gravadas e relidas. Simulação HDM-4 ainda não validada.');st.download_button('Baixar MDBs retificados',saved[1],file_name=f'aba9_{code}_v176_MDB_retificados_PRELIMINAR.zip',key='b2dl_'+token)
  with t10:
-  show_results(st,'onboard10_'+code)
+  show_results(st,'onboard10_'+code,code)
  with t11:
   from logical168 import show_logical
   show_logical(st,"onboard11",contract,code,ql.getvalue() if ql else None)

@@ -5,7 +5,8 @@ from html import escape
 import plotly.graph_objects as go
 from results import KINDS, CLASSES, AGENCY, COMP, compare, parse_xls, export_comparison, norm, capital_schedule, SENSITIVITY
 
-VERSION='1.7.6'
+from comparison_audit import comparison_id,provenance,session_key,numeric_identity
+VERSION='1.7.7'
 COLORS={'Original':'#3979D5','Histórico':'#D97732','Retificado':'#087F74','Base':'#64748B'}
 GREEN='#087F74'; RED='#D04444'; GRAY='#94A3B8'
 METRICS={'capital':'Investimento incremental','capital_projeto':'Capital — Projeto','voc_savings':'Economia de VOC','time_savings':'Economia de tempo','maintenance_savings':'Economia de manutenção','outros_beneficios':'Outros benefícios','net':'Benefício líquido','vpl_estimado':'VPL estimado','voc_base':'VOC — Base','voc_projeto':'VOC — Projeto','tempo_base':'Tempo — Base','tempo_projeto':'Tempo — Projeto'}
@@ -58,6 +59,7 @@ def load_package(data):
    r['ano']=int(r['ano']);r.update({v:finite(r[v]) for v in ('original','retificado','delta')});r['variacao_pct']=finite(r['variacao_pct']) if r['variacao_pct'] else None
    require(near(r['delta'],r['retificado']-r['original']),'Delta de detalhe não concilia.')
   check_keys(rr,('secao','alternativa','ano','classe','indicador'),set(product(sections,['PROJETO'] if k=='comparison' else ['BASE','PROJETO'],years,CLASSES if k in ('speed','ruc') else [''],MATCH[k])))
+ if 'id_comparacao' in c:require(c['id_comparacao']==comparison_id(c),'Identificador da comparação não confere com o conteúdo do ZIP.')
  c['package_sha256']=hashlib.sha256(data).hexdigest()
  return c
 
@@ -204,8 +206,8 @@ def render(st,c,h,scope):
  with tabs[4]:
   st.caption('ZIP de resultados reaberto: verifica consistência interna, mas não revalida os XLS originais.' if c.get('package_sha256') else 'Relatórios XLS processados pelo núcleo original.')
   st.json({'study':c['study'],'dates':c['dates'],'years':c['years'],'sections':c['sections'],'discount':c['discount'],'sensitivity':c.get('sensitivity','não registrado no ZIP legado'),'flags':c['flags'],'sources':c['sources']},expanded=False)
-  st.download_button('Baixar comparação principal e auditoria (.zip)',export_comparison({k:v for k,v in c.items() if k!='package_sha256'}),file_name='aba10_HDM4_comparacao_resultados_v176.zip',mime='application/zip',key=scope+'_pairzip')
-  st.download_button('Baixar painel interativo (.html)',html_report(c,h),file_name='aba10_HDM4_dashboard_v176.html',mime='text/html',key=scope+'_html')
+  st.download_button('Baixar comparação principal e auditoria (.zip)',export_comparison({k:v for k,v in c.items() if k!='package_sha256'}),file_name='aba10_HDM4_comparacao_resultados_v177.zip',mime='application/zip',key=scope+'_pairzip')
+  st.download_button('Baixar painel interativo (.html)',html_report(c,h),file_name='aba10_HDM4_dashboard_v177.html',mime='text/html',key=scope+'_html')
   if h:st.caption('O HTML inclui o histórico; o ZIP principal preserva o formato de dois cenários da v1.5.0.')
 
 def html_report(c,h=None):
@@ -218,9 +220,10 @@ def html_report(c,h=None):
  sched=capital_schedule(c);schedtable='<table><thead><tr>'+''.join('<th>'+escape(k)+'</th>' for k in sched[0])+'</tr></thead><tbody>'+''.join('<tr>'+''.join('<td>'+escape(str(v))+'</td>' for v in r.values())+'</tr>' for r in sched)+'</tbody></table>'
  alerts=''.join('<p>'+escape(n+': '+str(a))+'</p>' for n,s,v in ss if n!='Original' for a in s['flags'])
  plots=''.join('<section>'+f.to_html(full_html=False,include_plotlyjs=True if i==0 else False,config={'displaylogo':False,'responsive':True,'toImageButtonOptions':{'scale':2}})+'</section>' for i,f in enumerate(figs))
- return '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HDM-4 | Comparação</title><style>body{margin:0;background:#f2f5f9;color:#263548;font:15px Arial,sans-serif}main{max-width:1120px;margin:auto;padding:32px}h1{font-size:30px;margin:8px 0}.tag{color:#087f74;font-weight:700;letter-spacing:1.4px;font-size:12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}.kpi,section{background:#fff;border:1px solid #dce4ed;border-radius:14px;padding:18px;margin:14px 0}.kpi h2{font-size:27px;margin:14px 0 4px}.kpi p{color:#64748b}small{color:#64748b}hr{border:0;border-top:1px solid #e2e8f0}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:10px;border-bottom:1px solid #e2e8f0;text-align:right}td:first-child,th:first-child{text-align:left}.note{color:#64748b;line-height:1.6}@media(max-width:650px){main{padding:12px}section{padding:8px;overflow:auto}}</style><main><div class="tag">HDM-4 / INTELIGÊNCIA DE RESULTADOS / V1.7.6</div><h1>Comparação de estudos</h1><p>'+escape(c['study'])+'</p><p class="note">Cenário de sensibilidade: '+escape(c.get('sensitivity','não registrado no ZIP legado'))+'</p><p class="note">Horizonte '+str(c['years'][0])+'–'+str(c['years'][-1])+' | taxa de desconto '+fmt(c['discount'])+'% a.a. | valores monetários em R$ milhões.</p><div class="grid">'+cards+'</div><section><h2>Resumo econômico</h2><table><thead><tr>'+heads+'</tr></thead><tbody>'+body+'</tbody></table>'+alerts+'</section><section><h2>Cronograma de capital observado por seção</h2>'+schedtable+'<p class="note">Primeiro e último anos de capital positivo; não equivalem necessariamente a datas contratuais.</p></section>'+plots+'<section><h2>Benefício líquido anual</h2>'+annualtable+'</section><p class="note">VPL estimado: primeiro ano t=0; não substitui indicador oficial HDM-4. Velocidade: média simples das quatro categorias, sem ponderação. A ausência de alertas não implica aprovação técnica.</p></main></html>'
+ return '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HDM-4 | Comparação</title><style>body{margin:0;background:#f2f5f9;color:#263548;font:15px Arial,sans-serif}main{max-width:1120px;margin:auto;padding:32px}h1{font-size:30px;margin:8px 0}.tag{color:#087f74;font-weight:700;letter-spacing:1.4px;font-size:12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}.kpi,section{background:#fff;border:1px solid #dce4ed;border-radius:14px;padding:18px;margin:14px 0}.kpi h2{font-size:27px;margin:14px 0 4px}.kpi p{color:#64748b}small{color:#64748b}hr{border:0;border-top:1px solid #e2e8f0}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:10px;border-bottom:1px solid #e2e8f0;text-align:right}td:first-child,th:first-child{text-align:left}.note{color:#64748b;line-height:1.6}@media(max-width:650px){main{padding:12px}section{padding:8px;overflow:auto}}</style><main><div class="tag">HDM-4 / INTELIGÊNCIA DE RESULTADOS / V1.7.7</div><h1>Comparação de estudos</h1><p>'+escape(c['study'])+'</p><p class="note">Cenário de sensibilidade: '+escape(c.get('sensitivity','não registrado no ZIP legado'))+'</p><p class="note">Horizonte '+str(c['years'][0])+'–'+str(c['years'][-1])+' | taxa de desconto '+fmt(c['discount'])+'% a.a. | valores monetários em R$ milhões.</p><div class="grid">'+cards+'</div><section><h2>Resumo econômico</h2><table><thead><tr>'+heads+'</tr></thead><tbody>'+body+'</tbody></table>'+alerts+'</section><section><h2>Cronograma de capital observado por seção</h2>'+schedtable+'<p class="note">Primeiro e último anos de capital positivo; não equivalem necessariamente a datas contratuais.</p></section>'+plots+'<section><h2>Benefício líquido anual</h2>'+annualtable+'</section><p class="note">VPL estimado: primeiro ano t=0; não substitui indicador oficial HDM-4. Velocidade: média simples das quatro categorias, sem ponderação. A ausência de alertas não implica aprovação técnica.</p></main></html>'
 
-def show_dashboard(st,scope='standalone'):
+def show_dashboard(st,scope='standalone',code=None):
+ if code:st.session_state.pop(session_key(code),None)
  st.subheader('10 — Comparar resultados originais e retificados')
  st.caption('Painel interativo • resultados econômicos, integridade da Base e desempenho operacional • somente leitura')
  source=st.radio('Origem da comparação',['Importar relatórios XLS','Reabrir ZIP da aba 10'],horizontal=True,key=scope+'_source151')
@@ -238,14 +241,15 @@ def show_dashboard(st,scope='standalone'):
       for kind,title in KINDS.items():
        f=st.file_uploader(title,type=['xls'],key=f'{scope}_151_{v}_{kind}')
        if f:batches[v][kind]=f
-    discount=st.number_input('Taxa de desconto para VPL estimado (%)',0.,100.,12.,.5,key=scope+'_discount151')
+    allow_old=st.checkbox('Confirmo que o sufixo terminal old no nome do estudo original é apenas uma renomeação (mesma variante).',key=scope+'_old177')
+   discount=st.number_input('Taxa de desconto para VPL estimado (%)',0.,100.,12.,.5,key=scope+'_discount151')
    if any(len(b)!=4 for b in batches.values()):st.info('Complete os oito relatórios ou reabra um ZIP da aba 10.');return
    parsed={v:{} for v in batches};diagnostic=[];errors=[]
    for v,b in batches.items():
     for k,f in b.items():
      try:
       r={**parse_xls(f.getvalue(),k),'filename':f.name};parsed[v][k]=r
-      diagnostic.append({'lote':v,'arquivo':f.name,'estudo':r['study'],'data':r['date'],'cenário':r['sensitivity'],'horizonte':f"{r['years'][0]}–{r['years'][-1]}",'seções':len(r['lengths']),'km':sum(r['lengths'].values()),'situação':'Lido'})
+      diagnostic.append({'lote':v,'arquivo':f.name,'estudo':r['study'],'data':r['date'],'cenário':r['sensitivity'],'horizonte':f"{r['years'][0]}–{r['years'][-1]}",'seções':len(r['lengths']),'km':sum(r['lengths'].values()),'sha256':r['sha256'],'situação':'Lido'})
      except Exception as e:
       diagnostic.append({'lote':v,'arquivo':f.name,'situação':str(e)});errors.append(f'{v} / {f.name}: {e}')
    with st.expander('Diagnóstico dos oito relatórios',expanded=bool(errors)):
@@ -253,7 +257,15 @@ def show_dashboard(st,scope='standalone'):
    if errors:
     for e in errors:st.error(e)
     return
-   c=compare(parsed['original'],parsed['retificado'],discount)
+   c=compare(parsed['original'],parsed['retificado'],discount,allow_old_suffix=allow_old)
+  if code:
+   from logical import check_study
+   check_study(c,code)
+   st.session_state[session_key(code)]=export_comparison({k:v for k,v in c.items() if k!='package_sha256'})
+  st.caption('Identificador da comparação: '+comparison_id(c))
+  with st.expander('Identificação dos oito relatórios (SHA-256)',expanded=False):st.dataframe(provenance(c),hide_index=True,use_container_width=True)
+  ids=numeric_identity(c);st.dataframe(ids,hide_index=True,use_container_width=True)
+  if not any(x['divergentes'] for x in ids):st.warning('Todos os valores comparados são idênticos na tolerância. Confira se os lotes representam execuções independentes.')
   h=None
   with st.expander('Adicionar terceira simulação histórica (opcional)'):
    f=st.file_uploader('ZIP de comparação anterior com o mesmo estudo original',type=['zip'],key=scope+'_history151')

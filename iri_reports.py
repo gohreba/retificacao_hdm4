@@ -28,7 +28,7 @@ def read_iri_grid(raw):
 
 def get(r,i):return r[i] if i<len(r) else ''
 
-def parse_iri_grid(grid,c,target=2027):
+def parse_iri_grid(grid,c,target=2027,allow_partial=False,sections=None):
     """Returns only target-year PROJETO observations, with row-level provenance."""
     need(c.get('sensitivity') in SENSITIVITY,'Cenário de referência ausente na aba 10.')
     need(target in c['years'],'Ano de referência ausente na aba 10.')
@@ -60,7 +60,7 @@ def parse_iri_grid(grid,c,target=2027):
         length=number(find_value(block,'Length:').lower().replace('km','').strip())
         need(math.isclose(length,c['sections'][sec],abs_tol=1e-6),'Extensão diferente: '+sec)
         # Do not require complete BASE data: QL uses only PROJETO. Still validate BASE identity.
-        if alt!='PROJETO':continue
+        if alt!='PROJETO' or (sections is not None and sec not in sections):continue
         need(any(norm(v)=='end of year condition' for r in block for v in r),'Condição de fim de ano não identificada: '+sec)
         candidates=[]
         for i,r in enumerate(block):
@@ -80,11 +80,15 @@ def parse_iri_grid(grid,c,target=2027):
             need(len(phases)==1 and current is not None,'Fase sem ano identificado: '+sec)
             phase=phases[0];key=(current,phase)
             need(key not in records,'IRI anual duplicado: '+sec+' / '+str(key))
-            v=number(get(r,icol));need(v>=0,'IRI negativo: '+sec)
+            raw=get(r,icol)
+            if allow_partial and (raw is None or str(raw).strip() in ('','-','—','N/A')):continue
+            v=number(raw);need(v>=0,'IRI negativo: '+sec)
             records[key]=(v,start+i+1)
-        need(set(records)=={(y,p) for y in c['years'] for p in ('before works','after works')},'Série PROJETO incompleta ou fases ausentes: '+sec)
-        before,br=records[target,'before works'];after,ar=records[target,'after works']
-        observations.append(dict(secao=sec,extensao_km=length,ano=target,alternativa=alt,iri_antes=before,iri_depois=after,linha_antes=br,linha_depois=ar,coluna_iri=icol+1,coluna_ano=ycol+1,serie=[(y,p,records[y,p][0]) for y in c['years'] for p in ('before works','after works')]))
+        complete=set(records)=={(y,p) for y in c['years'] for p in ('before works','after works')}
+        need(complete or allow_partial,'Série PROJETO incompleta ou fases ausentes: '+sec)
+        need((target,'after works') in records,'IRI PROJETO After works de '+str(target)+' ausente: '+sec)
+        before,br=records.get((target,'before works'),(None,None));after,ar=records[target,'after works']
+        observations.append(dict(secao=sec,extensao_km=length,ano=target,alternativa=alt,iri_antes=before,iri_depois=after,linha_antes=br,linha_depois=ar,coluna_iri=icol+1,coluna_ano=ycol+1,serie=[(y,p,records[y,p][0]) for y in c['years'] for p in ('before works','after works') if (y,p) in records],serie_completa=complete))
     need(observations,'Nenhum bloco PROJETO identificado.')
     return {'estudo':study,'data':date,'cabecalho_completo':anchored,'observacoes':observations}
 
@@ -109,7 +113,7 @@ def merge_iri_reports(reports,c,sections,allow_unanchored=False):
     total=sum(c['sections'][s] for s in sections);value=sum(r['iri_x_km'] for r in rows)/total
     return value,dict(tipo='IRI por seção — relatório tabular',unidade='m/km',ano=2027,alternativa='PROJETO',fase='After works (End of Year Condition)',arquivos=sources,secoes=rows,extensao_total_km=total,iri_ponderado=value,paginas_avulsas_confirmadas=unanchored if allow_unanchored else [])
 
-def show_iri(st,c,sections,token):
+def show_iri(st,c,sections,token,allow_partial=False):
     st.markdown('**IRI por seção — extração automática**')
     st.caption('HDM-4 → Deterioration / Works Effects → Pavement Condition (Bituminous Pavements). Selecione todos os XLS/XLSX; BASE e PROJETO podem estar no mesmo arquivo. Não use os relatórios Graph.')
     files=st.file_uploader('Relatórios de condição do pavimento (.xls / .xlsx)',type=['xls','xlsx'],accept_multiple_files=True,key=token+'_iri_files')
@@ -117,8 +121,9 @@ def show_iri(st,c,sections,token):
     reports=[]
     for f in files:
         try:
-            raw=f.getvalue();parsed=parse_iri_grid(read_iri_grid(raw),c);reports.append((f.name,sha(raw),parsed))
+            raw=f.getvalue();parsed=parse_iri_grid(read_iri_grid(raw),c,allow_partial=allow_partial,sections=sections);reports.append((f.name,sha(raw),parsed))
         except Exception as e:raise ValueError(f'{f.name}: {e}') from e
+    if allow_partial and any(not o['serie_completa'] for _,_,r in reports for o in r['observacoes']):st.warning('Série betuminosa parcial em obra de pavimentação: utilizada somente condição PROJETO After works de 2027; confira a transição de superfície. Nenhum IRI ausente foi estimado.')
     anchored={o['secao'] for _,_,r in reports if r['cabecalho_completo'] for o in r['observacoes']}
     covered={o['secao'] for _,_,r in reports for o in r['observacoes']}
     no_header=[s for s in sections if s in covered and s not in anchored]

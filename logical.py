@@ -81,6 +81,7 @@ def traffic_data(raw,c,code,planned=False):
     from core import PROJECTS
     require(norm(a.get('projeto',''))==norm(PROJECTS[code]['name']) and a.get('contrato')==PROJECTS[code]['contract'],'Pacote de tráfego de outro projeto.')
    else: require(all(t in norm(a.get('projeto','')) for t in PROFILES[code][1]),'Pacote de tráfego de outro projeto.')
+   require('trafego_anual_base_projeto.csv' in z.namelist(),'ZIP da aba 07 não contém série anual completa. O plano de tráfego não equivale a AADT efetivo; importe o relatório MT AADT (by Vehicle).')
    rr=csv_read(z.read('trafego_anual_base_projeto.csv'))
  else:rr=csv_read(raw)
  result={}

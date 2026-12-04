@@ -70,7 +70,7 @@ def parse_grid(grid,kind):
   need(len(sensitivity)==1,'Cenários de sensibilidade misturados no relatório.')
   need((sec,alt) not in blocks,'Bloco duplicado: '+sec+'/'+alt);blocks.add((sec,alt))
   km=number(length.lower().replace('km','').strip());need(km>0,'Extensão inválida.')
-  need(sec not in lengths or abs(lengths[sec]-km)<1e-8,'Extensão divergente por seção.');need(sec not in descriptions or description_key(descriptions[sec])==description_key(desc),'Descrição divergente por seção.');lengths[sec]=km;descriptions[sec]=desc
+  need(sec not in lengths or abs(lengths[sec]-km)<1e-8,f'Extensão divergente por seção: {sec}/{alt}; anterior={lengths.get(sec)!r}, atual={km!r} km.');need(sec not in descriptions or description_key(descriptions[sec])==description_key(desc),f'Descrição divergente por seção: {sec}/{alt}; anterior={descriptions.get(sec)!r}, atual={desc!r}. Confira o XLS sem editar as descrições.');lengths[sec]=km;descriptions[sec]=desc
   if kind in ('speed','ruc'):
    head=next((r for r in block if CLASSES<=set(str(v).strip().upper() for v in r)),None);need(head is not None,'Cabeçalho veicular ausente.')
    cols={str(v).strip().upper():i for i,v in enumerate(head) if str(v).strip().upper() in CLASSES};need(len(cols)==4,'Categorias inválidas.')
@@ -125,16 +125,15 @@ def capital_schedule(c):
   rows.append(row)
  return rows
 
-def compare(original,retified,discount=12):
+def compare(original,retified,discount=12,allow_old_suffix=False):
  need(0<=discount<=100,'Taxa inválida.')
  for batch in (original,retified):
   need(set(batch)==set(KINDS),'Carregue os quatro tipos de relatório.')
   ref=batch['agency']
   for k,r in batch.items():
    need(norm(ref['study'])==norm(r['study']) and ref['date']==r['date'] and ref['years']==r['years'] and ref['lengths']==r['lengths'] and descriptions_match(ref['descriptions'],r['descriptions']) and ref['sensitivity']==r['sensitivity'],'Relatórios do lote não pertencem à mesma simulação: '+k)
- ref=original['agency'];new=retified['agency'];need(norm(ref['study'])==norm(new['study']),'Nomes de estudo diferentes; use relatórios do mesmo projeto/variante.');need(ref['years']==new['years'] and ref['lengths']==new['lengths'] and descriptions_match(ref['descriptions'],new['descriptions']),'Horizontes/seções/extensões diferentes; comparação bloqueada.')
+ ref=original['agency'];new=retified['agency'];same=norm(ref['study'])==norm(new['study']);alias=allow_old_suffix and norm(ref['study']).endswith(' old') and norm(ref['study'])[:-4].rstrip()==norm(new['study']);need(same or alias,'Nomes de estudo diferentes; use relatórios do mesmo projeto/variante.');need(ref['years']==new['years'] and ref['lengths']==new['lengths'] and descriptions_match(ref['descriptions'],new['descriptions']),'Horizontes/seções/extensões diferentes; comparação bloqueada.')
  need(ref['sensitivity']==new['sensitivity'],'Cenários de sensibilidade diferentes entre original e retificado.')
- need(norm(ref['study'])==norm(new['study']),'Nomes de estudo diferentes; use relatórios do mesmo projeto/variante.')
  years=ref['years']; out={}; matched={}
  for kind in KINDS:
   def key(r):return (r['secao'],r['alternativa'],r['ano'],r.get('classe',''))
@@ -177,19 +176,25 @@ def compare(original,retified,discount=12):
  ends={r['retificado_fim'] for r in schedule if r['retificado_fim'] is not None}
  if len(ends)>1:flags.append('O último ano com investimento de capital difere entre seções do estudo retificado. Confira o cronograma por seção (não implica erro em todos os estudos).')
  if all(original[k].get('sha256')==retified[k].get('sha256') and original[k].get('sha256') for k in KINDS):flags.append('Os quatro arquivos dos lotes são idênticos.')
- return {'study':ref['study'],'sensitivity':ref['sensitivity'],'versao_comparador':'1.7.6','dates':[ref['date'],new['date']],'years':years,'sections':ref['lengths'],'discount':discount,'annual':annual,'summary':bysec,'matched':matched,'flags':flags,'sources':{v:{k:{'sha256':r.get('sha256'),'date':r['date'],'arquivo':r.get('filename'),'discount_report':r['discount'],'sensitivity':r['sensitivity'],'descriptions':r['descriptions']} for k,r in batch.items()} for v,batch in [('original',original),('retificado',retified)]}}
+ if alias:flags.append('Sufixo terminal old no lote original aceito por confirmação explícita; demais metadados conferidos.')
+ if all(math.isclose(r['original'],r['retificado'],rel_tol=1e-10,abs_tol=1e-8) for rr in matched.values() for r in rr):flags.append('Todos os resultados numéricos são idênticos na tolerância; confira a independência das execuções.')
+ return {'study':new['study'],'study_names':{'original':ref['study'],'retificado':new['study']},'sensitivity':ref['sensitivity'],'versao_comparador':'1.7.7','dates':[ref['date'],new['date']],'years':years,'sections':ref['lengths'],'discount':discount,'annual':annual,'summary':bysec,'matched':matched,'flags':flags,'sources':{v:{k:{'sha256':r.get('sha256'),'date':r['date'],'arquivo':r.get('filename'),'discount_report':r['discount'],'sensitivity':r['sensitivity'],'descriptions':r['descriptions']} for k,r in batch.items()} for v,batch in [('original',original),('retificado',retified)]}}
 
 def csv_bytes(rows):
  f=io.StringIO();w=csv.DictWriter(f,fieldnames=list(rows[0]),delimiter=';');w.writeheader();w.writerows(rows);return f.getvalue().encode('utf-8-sig')
 def export_comparison(c):
+ from comparison_audit import comparison_id
+ c={**c,'id_comparacao':comparison_id(c)}
  out=io.BytesIO()
  with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
-  z.writestr('resumo.csv',csv_bytes(c['summary']));z.writestr('fluxos_anuais.csv',csv_bytes(c['annual']))
-  for kind,r in c['matched'].items():z.writestr(kind+'_comparativo.csv',csv_bytes(r))
-  z.writestr('auditoria_resultados.json',json.dumps({k:v for k,v in c.items() if k not in ('annual','matched','summary')},ensure_ascii=False,indent=2))
-  z.writestr('LEIA-ME.txt','Valores monetários agregados em R$ (não milhões); RUC unitário em R$/veículo-km. VPL estimado a partir de fluxos não descontados com primeiro ano como t=0. Não equivale ao relatório oficial. Velocidades por classe, sem média ponderada presumida. Não infere VMD, IRI, TIR ou emissões ausentes. Não é aprovação econômica.')
+  def put(name,data):
+   info=zipfile.ZipInfo(name,date_time=(1980,1,1,0,0,0));info.compress_type=zipfile.ZIP_DEFLATED;z.writestr(info,data)
+  put('resumo.csv',csv_bytes(c['summary']));put('fluxos_anuais.csv',csv_bytes(c['annual']))
+  for kind,r in c['matched'].items():put(kind+'_comparativo.csv',csv_bytes(r))
+  put('auditoria_resultados.json',json.dumps({k:v for k,v in c.items() if k not in ('annual','matched','summary')},ensure_ascii=False,indent=2))
+  put('LEIA-ME.txt','Valores monetários agregados em R$ (não milhões); RUC unitário em R$/veículo-km. VPL estimado a partir de fluxos não descontados com primeiro ano como t=0. Não equivale ao relatório oficial. Velocidades por classe, sem média ponderada presumida. Não infere VMD, IRI, TIR ou emissões ausentes. Não é aprovação econômica.')
  return out.getvalue()
 
-def show_results(st,scope='standalone'):
+def show_results(st,scope='standalone',code=None):
  from dashboard import show_dashboard
- show_dashboard(st,scope)
+ show_dashboard(st,scope,code)
